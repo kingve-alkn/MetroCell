@@ -1,0 +1,6 @@
+{
+  "name": "BesiRail: Survival Kereta Apokalips",
+  "description": "Game survival 3D isometrik di atas kereta apokalips dengan sistem bangun markas, evolusi lokomotif Uap ke Diesel dan Elektrik, kru NPC AI, pertahanan gerombolan, serta perjumpaan kereta pedagang dan bandit.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

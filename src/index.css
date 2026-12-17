@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #0d0f11;
+    font-family: "Rajdhani", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+
+  .font-mono-num {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pixel-canvas {
+    image-rendering: -moz-crisp-edges;
+    image-rendering: -webkit-crisp-edges;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+}
+
+@keyframes hungerPerimeterPulse {
+  0%,
+  100% {
+    opacity: 0.32;
+  }
+  50% {
+    opacity: 0.96;
+  }
+}
+
+.hunger-perimeter-pulse {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 58%,
+    rgba(153, 27, 27, 0.34) 84%,
+    rgba(220, 38, 38, 0.86) 100%
+  );
+  box-shadow:
+    inset 0 0 85px 24px rgba(220, 38, 38, 0.72),
+    inset 0 0 24px 6px rgba(127, 29, 29, 0.92);
+  animation: hungerPerimeterPulse 1.35s ease-in-out infinite;
+}
+
+/* Custom slim industrial scrollbars for modals only */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #14171a;
+}
+::-webkit-scrollbar-thumb {
+  background: #3b424a;
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #d97706;
+}
