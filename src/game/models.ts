@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BuildingType, CarType, ObstacleKind, TrainEra } from './types';
+import { BuildingType, CarType, ObstacleKind, TrainEra, VehicleKind } from './types';
 import { ProceduralTextureSet } from './textures';
 
 export interface AnimatedLocomotive {
@@ -215,189 +215,209 @@ export function buildLocomotive(
   });
   emissiveParts.push(cabGlowMat);
 
-  // Heavy Chassis Frame & Side Walkways (longest unit on the rails: 13.8m body)
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.54, LOCO_LENGTH), darkIron);
-  chassis.position.set(0, 0.72, LOCO_Z);
+  // Heavy Chassis Frame & Walkways
+  const chassisWidth = era === 'electric' ? 5.6 : 4.2;
+  const chassisLen = era === 'steam' ? 15.8 : era === 'electric' ? 16.0 : LOCO_LENGTH;
+  const chassisZ = era === 'steam' ? 4.0 : era === 'electric' ? 4.1 : LOCO_Z;
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(chassisWidth, 0.56, chassisLen), darkIron);
+  chassis.position.set(0, 0.72, chassisZ);
   chassis.castShadow = true;
   chassis.receiveShadow = true;
   group.add(chassis);
 
   // Front & Rear Buffer Beams + Dual Buffers + Center Coupler
-  [9.9, -3.9].forEach((bz) => {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.44, 0.3), crimsonMat);
+  const frontBeamZ = era === 'steam' ? 11.8 : era === 'electric' ? 12.0 : 9.9;
+  [frontBeamZ, -3.9].forEach((bz) => {
+    const beam = new THREE.Mesh(
+      new THREE.BoxGeometry(chassisWidth + 0.15, 0.48, 0.34),
+      era === 'diesel' ? darkIron : crimsonMat,
+    );
     beam.position.set(0, 0.74, bz);
     group.add(beam);
-    [-1.32, 1.32].forEach((bx) => {
-      const buf = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.38, 8), darkIron);
+    const bufOff = era === 'electric' ? 1.9 : 1.32;
+    [-bufOff, bufOff].forEach((bx) => {
+      const buf = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.4, 8), darkIron);
       buf.rotation.x = Math.PI / 2;
       buf.position.set(bx, 0.74, bz + (bz > 0 ? 0.25 : -0.25));
       group.add(buf);
     });
-    const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.48), darkIron);
-    coupler.position.set(0, 0.68, bz + (bz > 0 ? 0.3 : -0.3));
+    const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.26, 0.52), darkIron);
+    coupler.position.set(0, 0.68, bz + (bz > 0 ? 0.32 : -0.32));
     group.add(coupler);
   });
 
-  // 6 Driving/Truck Wheel Pairs along the extended locomotive chassis
-  const wheelZ = [-2.5, -0.3, 1.9, 4.1, 6.3, 8.3];
-  wheelZ.forEach((wz, idx) => {
-    const rad = idx >= 1 && idx <= 4 ? 0.66 : 0.46;
-    const wp = makeWheelPair(rad, era !== 'electric');
-    wp.position.set(0, rad, wz);
-    group.add(wp);
-    wheels.push(wp);
-  });
-
-  // Side Piston Cylinder Housings & Connecting Rods
-  [-1.85, 1.85].forEach((sideX) => {
-    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 1.55, 10), darkIron);
-    cyl.rotation.x = Math.PI / 2;
-    cyl.position.set(sideX, 0.85, 7.4);
-    cyl.castShadow = true;
-    group.add(cyl);
-
-    const rod = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 6.8), brassMat);
-    rod.position.set(sideX, 0.66, LOCO_Z);
-    group.add(rod);
-    rods.push(rod);
-
-    // Side access ladder near cab
-    const ladder = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.15, 0.55), brassMat);
-    ladder.position.set(sideX + (sideX > 0 ? 0.18 : -0.18), 0.75, -1.9);
-    group.add(ladder);
-  });
-
-  let smokeOrigin = new THREE.Vector3(0, 4.75, 8.1);
+  let smokeOrigin = new THREE.Vector3(0, 4.9, 10.0);
 
   if (era === 'steam') {
-    // === ERA 1: METRO EXODUS AURORA CLASSIC STEAM (Extended Boiler) ===
-    const boiler = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.42, 1.42, 8.2, 14),
-      greenHull,
-    );
+    // === ERA 1: AMERICAN "BIG BOY" 4-8-8-4 ARTICULATED STEAM GIANT ===
+    const bigBoyBlack = new THREE.MeshStandardMaterial({
+      map: textures.weatheredSteel,
+      color: 0x1a1d22,
+      metalness: 0.68,
+      roughness: 0.52,
+    });
+    const graphiteMat = new THREE.MeshStandardMaterial({
+      color: 0x5c6470,
+      metalness: 0.78,
+      roughness: 0.38,
+    });
+    const stripeYellow = new THREE.MeshStandardMaterial({
+      color: 0xd99b26,
+      metalness: 0.25,
+      roughness: 0.65,
+    });
+
+    // Articulated 4-8-8-4 Wheel Arrangement (2 trailing + 4 drivers + 4 drivers + 1 pilot)
+    const bbWheels: Array<{ z: number; r: number; red: boolean }> = [
+      { z: -2.8, r: 0.42, red: false },
+      { z: -1.6, r: 0.42, red: false },
+      { z: -0.1, r: 0.66, red: false },
+      { z: 1.25, r: 0.66, red: false },
+      { z: 2.6, r: 0.66, red: false },
+      { z: 3.95, r: 0.66, red: false },
+      { z: 5.7, r: 0.66, red: false },
+      { z: 7.05, r: 0.66, red: false },
+      { z: 8.4, r: 0.66, red: false },
+      { z: 9.75, r: 0.66, red: false },
+      { z: 11.05, r: 0.38, red: false },
+    ];
+    bbWheels.forEach((w) => {
+      const wp = makeWheelPair(w.r, w.red);
+      wp.position.set(0, w.r, w.z);
+      group.add(wp);
+      wheels.push(wp);
+    });
+
+    // Twin articulated steam cylinder pairs & long steel siderods
+    [-1.88, 1.88].forEach((sideX) => {
+      [4.95, 10.65].forEach((cz) => {
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.45, 10), graphiteMat);
+        cyl.rotation.x = Math.PI / 2;
+        cyl.position.set(sideX, 0.85, cz);
+        cyl.castShadow = true;
+        group.add(cyl);
+      });
+      // Rear driver rod
+      const rodRear = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 4.4), graphiteMat);
+      rodRear.position.set(sideX, 0.68, 1.92);
+      group.add(rodRear);
+      rods.push(rodRear);
+      // Front driver rod
+      const rodFront = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 4.4), graphiteMat);
+      rodFront.position.set(sideX, 0.68, 7.72);
+      group.add(rodFront);
+      rods.push(rodFront);
+
+      // Running boards with iconic thin Union Pacific yellow stripe
+      const walk = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 12.2), bigBoyBlack);
+      walk.position.set(sxOrSide(sideX), 1.48, 5.2);
+      group.add(walk);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 12.2), stripeYellow);
+      stripe.position.set(sideX + (sideX > 0 ? 0.25 : -0.25), 1.5, 5.2);
+      group.add(stripe);
+      const handrail = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 11.4, 6), brassMat);
+      handrail.rotation.x = Math.PI / 2;
+      handrail.position.set(sideX * 0.82, 2.75, 5.3);
+      group.add(handrail);
+    });
+
+    function sxOrSide(v: number) {
+      return v > 0 ? 1.88 : -1.88;
+    }
+
+    // Extra-long heavy Big Boy boiler + banded rivets
+    const boiler = new THREE.Mesh(new THREE.CylinderGeometry(1.52, 1.58, 11.4, 16), bigBoyBlack);
     boiler.rotation.x = Math.PI / 2;
-    boiler.position.set(0, 2.3, 4.75);
+    boiler.position.set(0, 2.52, 5.3);
     boiler.castShadow = true;
     group.add(boiler);
 
-    [1.1, 2.8, 4.5, 6.2, 7.9, 8.6].forEach((bz) => {
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(1.46, 1.46, 0.12, 14), darkIron);
+    // Silver-graphite front smokebox
+    const smokebox = new THREE.Mesh(new THREE.CylinderGeometry(1.54, 1.54, 2.4, 16), graphiteMat);
+    smokebox.rotation.x = Math.PI / 2;
+    smokebox.position.set(0, 2.52, 9.95);
+    smokebox.castShadow = true;
+    group.add(smokebox);
+
+    [0.2, 2.1, 4.0, 5.9, 7.8, 8.85].forEach((bz) => {
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(1.59, 1.59, 0.11, 16), darkIron);
       band.rotation.x = Math.PI / 2;
-      band.position.set(0, 2.3, bz);
+      band.position.set(0, 2.52, bz);
       group.add(band);
     });
 
-    // Side running-board walkways + boiler handrails
-    [-1.78, 1.78].forEach((sx) => {
-      const walk = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.1, 8.4), darkIron);
-      walk.position.set(sx, 1.28, 4.75);
-      group.add(walk);
-      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 8.0, 6), brassMat);
-      rail.rotation.x = Math.PI / 2;
-      rail.position.set(sx * 0.88, 2.62, 4.75);
-      group.add(rail);
+    // Smokebox door + brass grab wheel + front platform & air pumps
+    const door = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.24, 0.24, 14), graphiteMat);
+    door.rotation.x = Math.PI / 2;
+    door.position.set(0, 2.52, 11.2);
+    group.add(door);
+    const doorCenter = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.18, 8), stripeYellow);
+    doorCenter.rotation.x = Math.PI / 2;
+    doorCenter.position.set(0, 2.52, 11.34);
+    group.add(doorCenter);
+
+    // Iconic Big Boy twin blast smokestacks + sand/steam domes + bell + whistle
+    [9.45, 10.35].forEach((sz) => {
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 1.05, 10), bigBoyBlack);
+      stack.position.set(0, 4.22, sz);
+      stack.castShadow = true;
+      group.add(stack);
+    });
+    // Elongated aerodynamic Big Boy steam/sand casing
+    const domeCasing = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.72, 4.6), bigBoyBlack);
+    domeCasing.position.set(0, 4.06, 5.0);
+    group.add(domeCasing);
+    const frontSand = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.62, 0.72, 10), bigBoyBlack);
+    frontSand.position.set(0, 4.05, 7.65);
+    group.add(frontSand);
+    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 0.34, 8), brassMat);
+    bell.position.set(0, 4.25, 11.0);
+    group.add(bell);
+    const whistle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.48, 8), brassMat);
+    whistle.position.set(0.58, 4.18, 2.2);
+    group.add(whistle);
+
+    // Wide American Elevated Cab with glowing firebox & twin cab windows
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(4.18, 2.75, 3.65), bigBoyBlack);
+    cab.position.set(0, 2.38, -1.75);
+    cab.castShadow = true;
+    group.add(cab);
+    const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(4.42, 0.28, 4.25), darkIron);
+    cabRoof.position.set(0, 3.85, -1.65);
+    cabRoof.castShadow = true;
+    group.add(cabRoof);
+    const cabStripe = new THREE.Mesh(new THREE.BoxGeometry(4.24, 0.16, 3.7), stripeYellow);
+    cabStripe.position.set(0, 1.85, -1.75);
+    group.add(cabStripe);
+    [-2.11, 2.11].forEach((wx) => {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 1.7), cabGlowMat);
+      win.position.set(wx, 2.95, -1.75);
+      group.add(win);
     });
 
-    // 2. Smokebox Door + Iconic Red Star Emblem
-    const smokeFace = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.44, 1.44, 0.35, 14),
-      darkIron,
-    );
-    smokeFace.rotation.x = Math.PI / 2;
-    smokeFace.position.set(0, 2.3, 8.95);
-    group.add(smokeFace);
-
-    const star = makeRedStarMesh();
-    star.position.set(0, 2.3, 9.14);
-    group.add(star);
-
-    // 3. Vertical-Bar Steel Cowcatcher + Front Step Deck
-    const cowBase = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.3, 1.3), darkIron);
-    cowBase.position.set(0, 0.55, 9.95);
-    group.add(cowBase);
-    for (let bx = -1.45; bx <= 1.5; bx += 0.48) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.35), darkIron);
-      bar.rotation.x = 0.45;
-      bar.position.set(bx, 0.72, 10.05);
+    // Classic angled steel pilot / cowcatcher
+    const pilotBase = new THREE.Mesh(new THREE.BoxGeometry(3.95, 0.28, 1.2), darkIron);
+    pilotBase.position.set(0, 0.56, 11.95);
+    group.add(pilotBase);
+    for (let bx = -1.55; bx <= 1.6; bx += 0.44) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.92, 0.34), bigBoyBlack);
+      bar.rotation.x = 0.48;
+      bar.position.set(bx, 0.74, 12.15 - Math.abs(bx) * 0.2);
       group.add(bar);
     }
 
-    // 4. Side-Mounted Fuel/Water Barrels & Wooden Crates
-    [-1.62, 1.62].forEach((sx, sIdx) => {
-      const drum1 = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.32, 0.32, 1.15, 8),
-        sIdx === 0 ? greenHull : blueTarpMat,
-      );
-      drum1.rotation.x = Math.PI / 2;
-      drum1.position.set(sx, 2.4, 5.9);
-      group.add(drum1);
-
-      const drum2 = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.32, 0.32, 1.15, 8),
-        blueTarpMat,
-      );
-      drum2.rotation.x = Math.PI / 2;
-      drum2.position.set(sx, 1.72, 5.9);
-      group.add(drum2);
-
-      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.72, 1.5), woodMat);
-      crate.position.set(sx, 2.08, 3.2);
-      crate.castShadow = true;
-      group.add(crate);
-    });
-
-    // 5. Smokestack, Sand Dome, Steam Dome & Brass Safety Whistle
-    const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.3, 1.48, 10), darkIron);
-    stack.position.set(0, 3.98, 8.1);
-    stack.castShadow = true;
-    group.add(stack);
-    const stackRim = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.06, 6, 12), brassMat);
-    stackRim.rotation.x = Math.PI / 2;
-    stackRim.position.set(0, 4.72, 8.1);
-    group.add(stackRim);
-    const sandDome = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.54, 0.74, 10), darkIron);
-    sandDome.position.set(0, 3.74, 5.5);
-    group.add(sandDome);
-    const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.56, 0.76, 10), greenHull);
-    dome.position.set(0, 3.75, 3.0);
-    group.add(dome);
-    const whistle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.45, 8), brassMat);
-    whistle.position.set(0.42, 3.78, 1.2);
-    group.add(whistle);
-
-    // 6. Cab with Windows, Glowing Interior, Blue Tarp Roof & Rear Coal Bunker
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(3.9, 2.5, 3.4), crimsonMat);
-    cab.position.set(0, 2.22, -1.35);
-    cab.castShadow = true;
-    group.add(cab);
-    [-1.97, 1.97].forEach((wx) => {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 1.45), cabGlowMat);
-      win.position.set(wx, 2.68, -1.35);
-      group.add(win);
-    });
-    const coalBunker = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.88, 1.35), darkIron);
-    coalBunker.position.set(0, 1.4, -3.4);
-    group.add(coalBunker);
-
-    const tarpRoof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 0.9, 4), blueTarpMat);
-    tarpRoof.rotation.y = Math.PI / 4;
-    tarpRoof.scale.set(1.18, 1, 1.1);
-    tarpRoof.position.set(0, 3.85, -1.35);
-    tarpRoof.castShadow = true;
-    group.add(tarpRoof);
-
-    // Firebox & Headlamp + Helium Halos + Volumetric Headlight Beam
+    // Glowing firebox + high-mounted Big Boy headlamp + volumetric beam
     const fireMat = new THREE.MeshStandardMaterial({
       color: 0xff5500,
       emissive: 0xff4500,
-      emissiveIntensity: 2.6,
+      emissiveIntensity: 2.5,
     });
     emissiveParts.push(fireMat);
-    const firebox = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.75, 0.35), fireMat);
-    firebox.position.set(0, 1.42, 0.42);
+    const firebox = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.8, 0.45), fireMat);
+    firebox.position.set(0, 1.48, 0.28);
     group.add(firebox);
-    const fireHalo = makeHeliumHalo(textures, 0xff7b29, 3.2, 0.5);
-    fireHalo.position.set(0, 1.45, 0.25);
+    const fireHalo = makeHeliumHalo(textures, 0xff7b29, 3.4, 0.48);
+    fireHalo.position.set(0, 1.5, 0.15);
     group.add(fireHalo);
 
     const lampMat = new THREE.MeshStandardMaterial({
@@ -406,231 +426,329 @@ export function buildLocomotive(
       emissiveIntensity: 3.4,
     });
     emissiveParts.push(lampMat);
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.4), lampMat);
-    lamp.position.set(0, 3.85, 8.85);
+    const lampCase = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.68, 0.58), darkIron);
+    lampCase.position.set(0, 3.68, 11.2);
+    group.add(lampCase);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.48, 0.16), lampMat);
+    lamp.position.set(0, 3.68, 11.5);
     group.add(lamp);
 
-    const lampHalo = makeHeliumHalo(textures, 0xffcf70, 3.8, 0.78);
-    lampHalo.position.set(0, 3.85, 9.1);
+    const lampHalo = makeHeliumHalo(textures, 0xffcf70, 4.0, 0.78);
+    lampHalo.position.set(0, 3.68, 11.72);
     lampHalo.userData.baseOpacity = 0.78;
     group.add(lampHalo);
     headlightBeamMats.push(lampHalo.material);
 
-    const beam = makeVolumetricBeam(textures, 0xffc966, 0.3, 4.8, 28, 0.24);
+    const beam = makeVolumetricBeam(textures, 0xffc966, 0.3, 4.8, 30, 0.24);
     beam.rotation.x = -Math.PI / 2 - 0.1;
-    beam.position.set(0, 3.82, 9.05);
+    beam.position.set(0, 3.66, 11.6);
     beam.userData.baseOpacity = 0.24;
     group.add(beam);
     headlightBeamMats.push(beam.material as THREE.Material);
 
-    smokeOrigin = new THREE.Vector3(0, 4.78, 8.1);
+    smokeOrigin = new THREE.Vector3(0, 4.78, 9.9);
   } else if (era === 'diesel') {
-    // === ERA 2: METRO EXODUS HEAVY ARMORED AURORA (Extended Diesel) ===
-    const plowShape = new THREE.Shape();
-    plowShape.moveTo(0, 0);
-    plowShape.lineTo(2.4, 0);
-    plowShape.lineTo(1.75, 2.55);
-    plowShape.lineTo(0.2, 2.55);
-    plowShape.closePath();
-    const plowGeo = new THREE.ExtrudeGeometry(plowShape, { depth: 4.3, bevelEnabled: false });
-    plowGeo.translate(-1.2, 0, -2.15);
-    const plowMesh = new THREE.Mesh(plowGeo, crimsonMat);
-    plowMesh.rotation.y = -Math.PI / 2;
-    plowMesh.position.set(0, 0.35, 9.55);
-    plowMesh.castShadow = true;
-    group.add(plowMesh);
-
-    [-1.25, 0, 1.25].forEach((rx) => {
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.9, 0.35), darkIron);
-      rib.rotation.x = -0.35;
-      rib.position.set(rx, 1.45, 10.1);
-      group.add(rib);
+    // === ERA 2: HEAVY HOOD-UNIT FREIGHT DIESEL LOCOMOTIVE (EMD SD40 / DASH-9) ===
+    const dieselSlate = new THREE.MeshStandardMaterial({
+      map: textures.weatheredSteel,
+      color: 0x3b4958,
+      metalness: 0.48,
+      roughness: 0.58,
+    });
+    const dieselOchre = new THREE.MeshStandardMaterial({
+      map: textures.weatheredSteel,
+      color: 0xd49a2a,
+      metalness: 0.32,
+      roughness: 0.62,
+    });
+    const grilleDark = new THREE.MeshStandardMaterial({
+      color: 0x16191e,
+      metalness: 0.5,
+      roughness: 0.78,
     });
 
-    // 2. Crimson Side Armor Shields + Hanging Rubber Tires + Armored Louvers
-    [-2.05, 2.05].forEach((sx) => {
-      const shield = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.4, 8.8), crimsonMat);
-      shield.position.set(sx, 2.08, 3.4);
-      shield.castShadow = true;
-      group.add(shield);
-
-      for (let gz = 0.2; gz <= 6.8; gz += 1.1) {
-        const louver = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.72, 0.45), darkIron);
-        louver.position.set(sx, 2.58, gz);
-        group.add(louver);
-      }
-
-      [1.2, 3.4, 5.6].forEach((tz) => {
-        const tire = makeHangingTire(darkIron);
-        tire.position.set(sx + (sx > 0 ? 0.16 : -0.16), 1.85, tz);
-        group.add(tire);
+    // Dual 3-axle Co-Co freight trucks (6 heavy wheel pairs)
+    [-2.4, -1.0, 0.4, 5.4, 6.8, 8.2].forEach((wz) => {
+      const wp = makeWheelPair(0.52, false);
+      wp.position.set(0, 0.52, wz);
+      group.add(wp);
+      wheels.push(wp);
+    });
+    // Heavy truck sideframes + slung belly fuel tank
+    [-1.82, 1.82].forEach((sx) => {
+      [-1.0, 6.8].forEach((tz) => {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.58, 4.1), darkIron);
+        frame.position.set(sx, 0.66, tz);
+        group.add(frame);
       });
     });
+    const bellyTank = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.78, 3.85), darkIron);
+    bellyTank.position.set(0, 0.56, 2.9);
+    bellyTank.castShadow = true;
+    group.add(bellyTank);
 
-    // 3. Armored Diesel Engine Core + Roof Cooling Fans
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(3.55, 2.3, 8.4), darkIron);
-    hood.position.set(0, 2.18, 3.8);
-    hood.castShadow = true;
-    group.add(hood);
-
-    [2.0, 4.0, 6.0].forEach((fz) => {
-      const fanRing = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.68, 0.18, 10), brassMat);
-      fanRing.position.set(0, 3.36, fz);
-      group.add(fanRing);
+    // Side walkways + safety handrails along the whole hood unit
+    [-2.02, 2.02].forEach((sx) => {
+      const walk = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 13.4), dieselOchre);
+      walk.position.set(sx, 1.04, 3.0);
+      group.add(walk);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 9.6), dieselOchre);
+      rail.position.set(sx + (sx > 0 ? 0.16 : -0.16), 1.98, 1.6);
+      group.add(rail);
+      for (let pz = -2.8; pz <= 6.2; pz += 1.5) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.92, 0.06), dieselOchre);
+        post.position.set(sx + (sx > 0 ? 0.16 : -0.16), 1.52, pz);
+        group.add(post);
+      }
     });
 
-    // 4. Front-Mounted Heavy Salvage Crane Boom + Hydraulic Piston + Hook
-    const craneBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 1.3), darkIron);
-    craneBase.position.set(0, 3.48, 6.6);
-    group.add(craneBase);
-    const craneBoom = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.55, 4.8), crimsonMat);
-    craneBoom.rotation.x = -0.12;
-    craneBoom.position.set(0, 3.92, 8.8);
-    craneBoom.castShadow = true;
-    group.add(craneBoom);
-    const hydro = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.6, 8), brassMat);
-    hydro.rotation.x = 0.75;
-    hydro.position.set(0, 3.48, 7.8);
-    group.add(hydro);
-    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.25, 6), darkIron);
-    cable.position.set(0, 3.18, 11.0);
-    group.add(cable);
-    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.06, 6, 8, Math.PI * 1.3), darkIron);
-    hook.position.set(0, 2.48, 11.0);
-    group.add(hook);
+    // Short Low Hood Nose (with hazard yellow nose stripe!)
+    const shortHood = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.82, 2.35), dieselOchre);
+    shortHood.position.set(0, 1.92, 8.2);
+    shortHood.castShadow = true;
+    group.add(shortHood);
+    const nosePlate = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.55, 0.18), grilleDark);
+    nosePlate.position.set(0, 1.48, 9.38);
+    group.add(nosePlate);
 
-    // 5. Elevated Armored Cab + Illuminated Slit Windows + Roof Tarped Cargo
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(3.95, 2.7, 3.5), darkIron);
-    cab.position.set(0, 2.32, -1.7);
+    // Angular Full-Width Freight Cab + twin windshields + roof AC & air-horns
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(3.85, 2.68, 3.0), dieselSlate);
+    cab.position.set(0, 2.36, 5.7);
     cab.castShadow = true;
     group.add(cab);
-    [-1.99, 1.99].forEach((wx) => {
-      const slit = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 1.65), cabGlowMat);
-      slit.position.set(wx, 2.98, -1.7);
-      group.add(slit);
+    const cabBand = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.44, 3.04), dieselOchre);
+    cabBand.position.set(0, 1.62, 5.7);
+    group.add(cabBand);
+    // Front split windshields
+    [-0.95, 0.95].forEach((wx) => {
+      const ws = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.72, 0.12), cabGlowMat);
+      ws.rotation.x = -0.14;
+      ws.position.set(wx, 3.16, 7.22);
+      group.add(ws);
     });
-    const roofPack = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.75, 2.6), woodMat);
-    roofPack.position.set(0, 4.0, -1.7);
-    group.add(roofPack);
+    // Side cab windows
+    [-1.95, 1.95].forEach((wx) => {
+      const sw = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.68, 1.55), cabGlowMat);
+      sw.position.set(wx, 3.02, 5.75);
+      group.add(sw);
+    });
+    // Air horn cluster & amber roof strobe
+    const hornBox = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.25, 0.55), brassMat);
+    hornBox.position.set(0, 3.82, 5.9);
+    group.add(hornBox);
 
-    // Twin Diesel Exhausts & Floodlights
-    [-0.82, 0.82].forEach((sx) => {
-      const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.23, 1.15, 8), darkIron);
-      ex.position.set(sx, 3.72, 0.9);
-      group.add(ex);
+    // Long Hood Engine Compartment + yellow frame stripe + raised radiator flare
+    const longHood = new THREE.Mesh(new THREE.BoxGeometry(2.85, 2.52, 7.9), dieselSlate);
+    longHood.position.set(0, 2.28, 0.45);
+    longHood.castShadow = true;
+    group.add(longHood);
+    const longStripe = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.42, 7.92), dieselOchre);
+    longStripe.position.set(0, 1.56, 0.45);
+    group.add(longStripe);
+    // Flared radiator wings at rear
+    const radFlare = new THREE.Mesh(new THREE.BoxGeometry(3.48, 0.85, 3.6), grilleDark);
+    radFlare.position.set(0, 3.05, -1.55);
+    radFlare.castShadow = true;
+    group.add(radFlare);
+    // Slatted side intake grilles
+    [-1.46, 1.46].forEach((sx) => {
+      for (let gz = -2.8; gz <= 3.0; gz += 1.4) {
+        const vent = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 0.92), grilleDark);
+        vent.position.set(sx, 2.65, gz);
+        group.add(vent);
+      }
     });
+    // 3 Rooftop radiator fan shrouds
+    [-2.5, -1.1, 0.3].forEach((fz) => {
+      const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 0.22, 12), darkIron);
+      fan.position.set(0, 3.62, fz);
+      group.add(fan);
+    });
+    // Heavy Diesel Exhaust Stack with soot collar
+    const exStack = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.78, 1.25), grilleDark);
+    exStack.position.set(0, 3.85, 2.35);
+    group.add(exStack);
+
+    // Classic sloped freight snowplow pilot
+    const plow = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.86, 0.45), darkIron);
+    plow.rotation.x = 0.28;
+    plow.position.set(0, 0.62, 9.95);
+    group.add(plow);
+
+    // Twin ditch lights + cab top headlight
     const lampMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       emissive: 0xfef08a,
       emissiveIntensity: 3.6,
     });
     emissiveParts.push(lampMat);
+    const topLamp = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.34, 0.16), lampMat);
+    topLamp.position.set(0, 3.45, 7.25);
+    group.add(topLamp);
     [-1.15, 1.15].forEach((lx) => {
-      const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.32, 0.2), lampMat);
-      bulb.position.set(lx, 3.18, 8.2);
-      group.add(bulb);
+      const ditch = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.16), lampMat);
+      ditch.position.set(lx, 1.32, 9.42);
+      group.add(ditch);
 
-      const halo = makeHeliumHalo(textures, 0xfef08a, 3.4, 0.75);
-      halo.position.set(lx, 3.18, 8.42);
-      halo.userData.baseOpacity = 0.75;
+      const halo = makeHeliumHalo(textures, 0xfef08a, 3.0, 0.72);
+      halo.position.set(lx, 1.35, 9.6);
+      halo.userData.baseOpacity = 0.72;
       group.add(halo);
       headlightBeamMats.push(halo.material);
 
-      const beam = makeVolumetricBeam(textures, 0xfde68a, 0.26, 3.9, 28, 0.2);
-      beam.rotation.x = -Math.PI / 2 - 0.09;
-      beam.position.set(lx, 3.15, 8.35);
-      beam.userData.baseOpacity = 0.2;
+      const beam = makeVolumetricBeam(textures, 0xfde68a, 0.26, 4.1, 29, 0.22);
+      beam.rotation.x = -Math.PI / 2 - 0.08;
+      beam.position.set(lx, 1.4, 9.55);
+      beam.userData.baseOpacity = 0.22;
       group.add(beam);
       headlightBeamMats.push(beam.material as THREE.Material);
     });
 
-    smokeOrigin = new THREE.Vector3(0, 4.25, 0.9);
+    smokeOrigin = new THREE.Vector3(0, 4.28, 2.35);
   } else {
-    // === ERA 3: AURORA MAG-RAIL APEX (Extended Electric) ===
-    const plasmaMat = new THREE.MeshStandardMaterial({
-      color: 0x22d3ee,
-      emissive: 0x06b6d4,
-      emissiveIntensity: 2.6,
-      roughness: 0.2,
+    // === ERA 3: BREITSPURBAHN — BROAD-GAUGE APOCALYPSE SUPER-LOCOMOTIVE ===
+    const ironArmor = new THREE.MeshStandardMaterial({
+      map: textures.weatheredSteel,
+      color: 0x353736,
+      metalness: 0.72,
+      roughness: 0.56,
     });
-    emissiveParts.push(plasmaMat);
+    const rustSteel = new THREE.MeshStandardMaterial({
+      map: textures.crimsonArmor,
+      color: 0x5c3024,
+      metalness: 0.54,
+      roughness: 0.68,
+    });
+    const furnaceGlow = new THREE.MeshStandardMaterial({
+      color: 0xfdba74,
+      emissive: 0xd97706,
+      emissiveIntensity: 2.3,
+      roughness: 0.3,
+    });
+    emissiveParts.push(furnaceGlow);
 
-    // Heavy Crimson/Gunmetal Armored Plow
-    const plowShape = new THREE.Shape();
-    plowShape.moveTo(0, 0);
-    plowShape.lineTo(2.4, 0);
-    plowShape.lineTo(1.7, 2.5);
-    plowShape.lineTo(0.2, 2.5);
-    plowShape.closePath();
-    const plowGeo = new THREE.ExtrudeGeometry(plowShape, { depth: 4.3, bevelEnabled: false });
-    plowGeo.translate(-1.2, 0, -2.15);
-    const plowMesh = new THREE.Mesh(plowGeo, crimsonMat);
-    plowMesh.rotation.y = -Math.PI / 2;
-    plowMesh.position.set(0, 0.35, 9.55);
-    plowMesh.castShadow = true;
-    group.add(plowMesh);
+    // Massive broad-gauge armored wheels (8 pairs) tucked inside heavy skirts
+    [-2.7, -1.0, 0.8, 2.6, 4.4, 6.2, 8.0, 9.8].forEach((wz) => {
+      const wp = makeWheelPair(0.68, false, 4.35);
+      wp.position.set(0, 0.68, wz);
+      group.add(wp);
+      wheels.push(wp);
+    });
 
-    const mainHull = new THREE.Mesh(new THREE.BoxGeometry(3.95, 2.55, 10.8), darkIron);
-    mainHull.position.set(0, 2.22, 2.5);
+    // Colossal broad-gauge armored side skirts protecting the bogies
+    [-2.75, 2.75].forEach((sx) => {
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.95, 14.8), ironArmor);
+      skirt.position.set(sx, 1.38, 4.0);
+      skirt.castShadow = true;
+      group.add(skirt);
+      // Heavy riveted steel buttress ribs along sides
+      for (let rz = -2.6; rz <= 10.2; rz += 2.15) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.58, 3.0, 0.42), rustSteel);
+        rib.position.set(sx, 2.32, rz);
+        group.add(rib);
+      }
+      // Side armored vision ports / furnace vents
+      for (let vz = -1.5; vz <= 8.5; vz += 2.5) {
+        const vent = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 1.15), furnaceGlow);
+        vent.position.set(sx + (sx > 0 ? 0.22 : -0.22), 2.75, vz);
+        group.add(vent);
+      }
+    });
+
+    // Monumental Broad-Gauge Armored Main Body (5.4m wide fortress!)
+    const mainHull = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.05, 13.8), ironArmor);
+    mainHull.position.set(0, 2.62, 3.5);
     mainHull.castShadow = true;
+    mainHull.receiveShadow = true;
     group.add(mainHull);
 
-    // Side Radiator Fins + Glowing Cyan Conduits
-    [-2.05, 2.05].forEach((sx) => {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.28, 9.4), plasmaMat);
-      strip.position.set(sx, 2.22, 2.6);
-      group.add(strip);
-      for (let fz = -1.8; fz <= 6.8; fz += 0.85) {
-        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.15, 0.14), brassMat);
-        fin.position.set(sx, 2.42, fz);
-        group.add(fin);
-      }
-      const tire = makeHangingTire(darkIron);
-      tire.position.set(sx + (sx > 0 ? 0.14 : -0.14), 1.45, 4.4);
-      group.add(tire);
+    // Sloped Fortress Armor Prow + Twin Ramming Blades
+    const prow = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.65, 2.6), rustSteel);
+    prow.rotation.x = 0.38;
+    prow.position.set(0, 1.98, 10.9);
+    prow.castShadow = true;
+    group.add(prow);
+    const plowBladeL = new THREE.Mesh(new THREE.BoxGeometry(2.75, 1.4, 0.46), ironArmor);
+    plowBladeL.rotation.y = 0.42;
+    plowBladeL.rotation.x = 0.28;
+    plowBladeL.position.set(-1.32, 0.92, 12.15);
+    const plowBladeR = new THREE.Mesh(new THREE.BoxGeometry(2.75, 1.4, 0.46), ironArmor);
+    plowBladeR.rotation.y = -0.42;
+    plowBladeR.rotation.x = 0.28;
+    plowBladeR.position.set(1.32, 0.92, 12.15);
+    group.add(plowBladeL, plowBladeR);
+
+    // Heavy Elevated Armored Command Bridge / Narrow Visor Slit Cab
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(4.85, 1.65, 4.2), ironArmor);
+    bridge.position.set(0, 4.42, 7.6);
+    bridge.castShadow = true;
+    group.add(bridge);
+    const visorSlit = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.26, 0.18), furnaceGlow);
+    visorSlit.position.set(0, 4.55, 9.72);
+    group.add(visorSlit);
+    [-2.44, 2.44].forEach((sx) => {
+      const sideSlit = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.24, 1.8), furnaceGlow);
+      sideSlit.position.set(sx, 4.55, 7.6);
+      group.add(sideSlit);
     });
 
-    // Roof Arc Coils & Articulated Scissor Pantograph
-    [-1.2, 1.1, 3.4, 5.7].forEach((cz) => {
-      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.12, 6, 12), plasmaMat);
-      coil.rotation.y = Math.PI / 2;
-      coil.position.set(0, 3.65, cz);
-      group.add(coil);
+    // Twin gigantic armored exhaust stacks (diesel-turbine/coal furnace dreadnought!)
+    [-1.4, 1.4].forEach((sx) => {
+      const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.68, 1.65, 10), darkIron);
+      chimney.position.set(sx, 4.78, 1.6);
+      chimney.castShadow = true;
+      group.add(chimney);
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.24, 10), rustSteel);
+      collar.position.set(sx, 5.48, 1.6);
+      group.add(collar);
     });
-    const pantoBase = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.2, 1.5), darkIron);
-    pantoBase.position.set(0, 3.6, -2.3);
-    group.add(pantoBase);
-    const pantoArm1 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 1.8), brassMat);
-    pantoArm1.rotation.x = 0.35;
-    pantoArm1.position.set(0, 4.1, -2.0);
-    const pantoArm2 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 1.8), darkIron);
-    pantoArm2.rotation.x = -0.35;
-    pantoArm2.position.set(0, 4.6, -2.2);
-    const collectorShoe = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.1, 0.35), plasmaMat);
-    collectorShoe.position.set(0, 4.95, -2.3);
-    group.add(pantoArm1, pantoArm2, collectorShoe);
 
-    const lightBar = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.28, 0.2), plasmaMat);
-    lightBar.position.set(0, 3.2, 8.05);
-    group.add(lightBar);
+    // Reinforced Rooftop Girder Spine + Flak/Command Cupola
+    const roofPlate = new THREE.Mesh(new THREE.BoxGeometry(4.9, 0.34, 8.2), rustSteel);
+    roofPlate.position.set(0, 4.22, -0.2);
+    group.add(roofPlate);
+    const cupola = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.32, 0.92, 8), ironArmor);
+    cupola.position.set(0, 4.82, -1.6);
+    cupola.castShadow = true;
+    group.add(cupola);
+    [-0.25, 0.25].forEach((bx) => {
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.2, 6), darkIron);
+      barrel.rotation.x = Math.PI / 2 - 0.18;
+      barrel.position.set(bx, 4.92, -0.45);
+      group.add(barrel);
+    });
 
-    const barHalo = makeHeliumHalo(textures, 0x67e8f9, 4.4, 0.8);
-    barHalo.position.set(0, 3.2, 8.25);
-    barHalo.userData.baseOpacity = 0.8;
-    group.add(barHalo);
-    headlightBeamMats.push(barHalo.material);
+    // Heavy twin halogen bunker searchlights (warm amber-white, NOT sci-fi cyan)
+    const lampMat = new THREE.MeshStandardMaterial({
+      color: 0xffedd5,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 3.6,
+    });
+    emissiveParts.push(lampMat);
+    [-1.6, 1.6].forEach((lx) => {
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.56, 0.45), darkIron);
+      housing.position.set(lx, 3.65, 10.45);
+      group.add(housing);
+      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.38, 0.12), lampMat);
+      lens.position.set(lx, 3.65, 10.7);
+      group.add(lens);
 
-    const beam = makeVolumetricBeam(textures, 0x38bdf8, 0.55, 5.2, 30, 0.25);
-    beam.rotation.x = -Math.PI / 2 - 0.08;
-    beam.position.set(0, 3.18, 8.2);
-    beam.userData.baseOpacity = 0.25;
-    group.add(beam);
-    headlightBeamMats.push(beam.material as THREE.Material);
+      const halo = makeHeliumHalo(textures, 0xffb347, 4.2, 0.8);
+      halo.position.set(lx, 3.65, 10.95);
+      halo.userData.baseOpacity = 0.8;
+      group.add(halo);
+      headlightBeamMats.push(halo.material);
 
-    smokeOrigin = new THREE.Vector3(0, 4.25, 2.5);
+      const beam = makeVolumetricBeam(textures, 0xffc266, 0.38, 5.4, 34, 0.26);
+      beam.rotation.x = -Math.PI / 2 - 0.08;
+      beam.position.set(lx, 3.62, 10.9);
+      beam.userData.baseOpacity = 0.26;
+      group.add(beam);
+      headlightBeamMats.push(beam.material as THREE.Material);
+    });
+
+    smokeOrigin = new THREE.Vector3(0, 5.58, 1.6);
   }
-
-  // Heavy Reinforced Steel Cowcatcher / Spiked Ram Upgrade
   if (hasCowcatcher) {
     const ramGroup = new THREE.Group();
     const ramMat = new THREE.MeshStandardMaterial({
@@ -639,20 +757,22 @@ export function buildLocomotive(
       metalness: 0.78,
       roughness: 0.38,
     });
-    const wedgeL = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.28, 0.34), ramMat);
-    wedgeL.position.set(-0.92, 0.85, 10.45);
+    const noseZ = frontBeamZ + 0.55;
+    const widthScale = era === 'electric' ? 1.28 : 1.0;
+    const wedgeL = new THREE.Mesh(new THREE.BoxGeometry(2.1 * widthScale, 1.28, 0.34), ramMat);
+    wedgeL.position.set(-0.92 * widthScale, 0.85, noseZ);
     wedgeL.rotation.y = 0.42;
     wedgeL.rotation.x = 0.22;
-    const wedgeR = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.28, 0.34), ramMat);
-    wedgeR.position.set(0.92, 0.85, 10.45);
+    const wedgeR = new THREE.Mesh(new THREE.BoxGeometry(2.1 * widthScale, 1.28, 0.34), ramMat);
+    wedgeR.position.set(0.92 * widthScale, 0.85, noseZ);
     wedgeR.rotation.y = -0.42;
     wedgeR.rotation.x = 0.22;
     ramGroup.add(wedgeL, wedgeR);
 
-    for (let sx = -1.35; sx <= 1.4; sx += 0.68) {
+    for (let sx = -1.35 * widthScale; sx <= 1.4 * widthScale; sx += 0.68) {
       const spike = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.78, 4), darkIron);
       spike.rotation.x = Math.PI / 2;
-      spike.position.set(sx, 0.62, 10.9 - Math.abs(sx) * 0.35);
+      spike.position.set(sx, 0.62, noseZ + 0.45 - Math.abs(sx) * 0.32);
       ramGroup.add(spike);
     }
     group.add(ramGroup);
@@ -977,6 +1097,528 @@ export function buildTrainCar(
     barrelGroup.add(tube);
     turret.add(barrelGroup);
     group.add(turret);
+  } else if (carType === 'battle_50mm') {
+    // === WW1 ARMORED BATTLE CAR (50mm Rapid-Fire Cannon Turret) ===
+    const ww1ArmorMat = new THREE.MeshStandardMaterial({
+      map: textures.weatheredSteel,
+      color: 0x525b4e,
+      metalness: 0.68,
+      roughness: 0.48,
+    });
+    const gunMat = new THREE.MeshStandardMaterial({
+      color: 0x2a2f2e,
+      metalness: 0.85,
+      roughness: 0.28,
+    });
+    const slitMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
+
+    // Full riveted armored lower casemate skirts
+    [-CAR_WIDTH / 2 + 0.14, CAR_WIDTH / 2 - 0.14].forEach((sx) => {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.38, CAR_LENGTH - 0.45), ww1ArmorMat);
+      side.position.set(sx, CAR_DECK_Y + 0.66, 0);
+      side.castShadow = true;
+      side.receiveShadow = true;
+      group.add(side);
+
+      // Sloped upper eaves & riveted vertical ribs
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, CAR_LENGTH - 0.4), steelMat);
+      cap.position.set(sx + (sx > 0 ? -0.1 : 0.1), CAR_DECK_Y + 1.38, 0);
+      group.add(cap);
+
+      for (let rz = -4.6; rz <= 4.6; rz += 2.3) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.42, 0.16), steelMat);
+        rib.position.set(sx, CAR_DECK_Y + 0.66, rz);
+        group.add(rib);
+        if (Math.abs(rz) > 1.0) {
+          const slit = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.72), slitMat);
+          slit.position.set(sx, CAR_DECK_Y + 1.04, rz > 0 ? rz - 1.15 : rz + 1.15);
+          group.add(slit);
+        }
+      }
+    });
+
+    // Armored end bulkheads with narrow firing slits & doorway
+    [-CAR_LENGTH / 2 + 0.22, CAR_LENGTH / 2 - 0.22].forEach((bz) => {
+      [-1.55, 1.55].forEach((bx) => {
+        const jamb = new THREE.Mesh(new THREE.BoxGeometry(1.42, 1.38, 0.24), ww1ArmorMat);
+        jamb.position.set(bx, CAR_DECK_Y + 0.66, bz);
+        jamb.castShadow = true;
+        group.add(jamb);
+      });
+    });
+
+    // Elevated armored barbette roof deck
+    const barbette = new THREE.Mesh(new THREE.BoxGeometry(CAR_WIDTH - 0.72, 0.34, 4.6), steelMat);
+    barbette.position.set(0, CAR_DECK_Y + 1.42, 0);
+    barbette.castShadow = true;
+    barbette.receiveShadow = true;
+    group.add(barbette);
+
+    // Classic WW1 brass-ringed slewing ring
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.32, 0.22, 10), brassMat);
+    ring.position.set(0, CAR_DECK_Y + 1.66, 0);
+    group.add(ring);
+
+    // Rotating WW1 Octagonal 50mm Turret
+    const turret = new THREE.Group();
+    turret.name = 'battleTurret';
+    turret.position.set(0, CAR_DECK_Y + 1.76, 0);
+
+    const cupola = new THREE.Mesh(new THREE.CylinderGeometry(1.06, 1.24, 0.92, 8), ww1ArmorMat);
+    cupola.position.y = 0.46;
+    cupola.castShadow = true;
+    turret.add(cupola);
+
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.06, 0.16, 8), steelMat);
+    roof.position.y = 0.98;
+    turret.add(roof);
+
+    const hatch = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.14, 8), brassMat);
+    hatch.position.set(0, 1.08, -0.18);
+    turret.add(hatch);
+
+    // Gun mantlet plate
+    const mantlet = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.54, 0.28), gunMat);
+    mantlet.position.set(0, 0.52, 1.08);
+    turret.add(mantlet);
+
+    // Recoiling 50mm Cannon Tube
+    const tube = new THREE.Group();
+    tube.name = 'battleTube';
+    tube.position.set(0, 0.52, 0);
+
+    const barrel50 = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.125, 2.95, 10), gunMat);
+    barrel50.rotation.x = Math.PI / 2;
+    barrel50.position.set(0, 0, 2.18);
+    barrel50.castShadow = true;
+    tube.add(barrel50);
+
+    const recup = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 1.05, 8), brassMat);
+    recup.rotation.x = Math.PI / 2;
+    recup.position.set(0, 0.16, 1.32);
+    tube.add(recup);
+
+    const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.105, 0.22, 8), steelMat);
+    muzzle.rotation.x = Math.PI / 2;
+    muzzle.position.set(0, 0, 3.68);
+    tube.add(muzzle);
+
+    turret.add(tube);
+    group.add(turret);
+
+    // Stacked deck sandbags & brass ammo crates flanking the WW1 casemate
+    const bagMat = new THREE.MeshStandardMaterial({ color: 0x8b7e62, roughness: 0.96 });
+    const crateMat = new THREE.MeshStandardMaterial({ color: 0x4f5a3f, roughness: 0.82 });
+    [-1.45, 1.45].forEach((sx) => {
+      for (const bz of [-3.6, -2.9]) {
+        const bag = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.34, 0.58), bagMat);
+        bag.position.set(sx, CAR_DECK_Y + 0.17, bz);
+        bag.castShadow = true;
+        group.add(bag);
+      }
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.38, 0.82), crateMat);
+      crate.position.set(sx, CAR_DECK_Y + 0.19, 3.35);
+      crate.castShadow = true;
+      group.add(crate);
+    });
+  } else if (carType === 'battle_75mm') {
+    // === WW2 HEAVY ARMORED BATTLE CAR (75mm Sloped Steel Turret) ===
+    const panzerMat = new THREE.MeshStandardMaterial({
+      map: textures.weatheredSteel,
+      color: 0x3b4047,
+      metalness: 0.72,
+      roughness: 0.42,
+    });
+    const barrelMat = new THREE.MeshStandardMaterial({
+      color: 0x1e2226,
+      metalness: 0.88,
+      roughness: 0.24,
+    });
+    const stripeMat = new THREE.MeshStandardMaterial({
+      color: 0xd97706,
+      metalness: 0.3,
+      roughness: 0.55,
+    });
+
+    // Heavy sloped WW2 side armor skirts
+    [-CAR_WIDTH / 2 + 0.12, CAR_WIDTH / 2 - 0.12].forEach((sx) => {
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.24, CAR_LENGTH - 0.35), panzerMat);
+      skirt.position.set(sx, CAR_DECK_Y + 0.54, 0);
+      skirt.castShadow = true;
+      skirt.receiveShadow = true;
+      group.add(skirt);
+
+      const slopedUpper = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.62, CAR_LENGTH - 0.45), panzerMat);
+      slopedUpper.position.set(sx + (sx > 0 ? -0.18 : 0.18), CAR_DECK_Y + 1.24, 0);
+      slopedUpper.rotation.z = sx > 0 ? 0.44 : -0.44;
+      slopedUpper.castShadow = true;
+      group.add(slopedUpper);
+
+      // Painted recognition band
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 2.2), stripeMat);
+      stripe.position.set(sx, CAR_DECK_Y + 0.78, 0);
+      group.add(stripe);
+    });
+
+    // Sloped glacis deck bulkheads & ammo bustle boxes
+    [-CAR_LENGTH / 2 + 0.24, CAR_LENGTH / 2 - 0.24].forEach((bz) => {
+      [-1.52, 1.52].forEach((bx) => {
+        const block = new THREE.Mesh(new THREE.BoxGeometry(1.48, 1.38, 0.34), panzerMat);
+        block.position.set(bx, CAR_DECK_Y + 0.68, bz);
+        block.castShadow = true;
+        group.add(block);
+      });
+    });
+
+    // Raised armored fighting compartment roof
+    const hullTop = new THREE.Mesh(new THREE.BoxGeometry(CAR_WIDTH - 0.6, 0.42, 6.2), panzerMat);
+    hullTop.position.set(0, CAR_DECK_Y + 1.4, 0);
+    hullTop.castShadow = true;
+    hullTop.receiveShadow = true;
+    group.add(hullTop);
+
+    // Extra spare tread/ammo crates strapped to rear deck
+    for (let k = -1; k <= 1; k++) {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.38, 0.68), steelMat);
+      box.position.set(k * 0.96, CAR_DECK_Y + 1.62, -2.6);
+      box.castShadow = true;
+      group.add(box);
+    }
+
+    // Rotating WW2 Heavy Low-Profile 75mm Turret
+    const turret = new THREE.Group();
+    turret.name = 'battleTurret';
+    turret.position.set(0, CAR_DECK_Y + 1.62, 0.35);
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.96, 2.75), panzerMat);
+    body.position.set(0, 0.48, -0.05);
+    body.castShadow = true;
+    turret.add(body);
+
+    // Sloped turret cheeks / front plate
+    const frontSlope = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.88, 0.56), steelMat);
+    frontSlope.position.set(0, 0.48, 1.36);
+    frontSlope.rotation.x = -0.35;
+    frontSlope.castShadow = true;
+    turret.add(frontSlope);
+
+    // Rear turret stowage bustle
+    const bustle = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.62, 0.92), steelMat);
+    bustle.position.set(0, 0.56, -1.72);
+    bustle.castShadow = true;
+    turret.add(bustle);
+
+    // Commander cupola + hatch + antenna whip
+    const cupola = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.34, 10), panzerMat);
+    cupola.position.set(-0.55, 1.1, -0.38);
+    cupola.castShadow = true;
+    turret.add(cupola);
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 1.85, 4), barrelMat);
+    ant.position.set(0.82, 1.78, -1.2);
+    turret.add(ant);
+
+    // Rounded cast-steel mantlet
+    const mantlet = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 1.48, 10), barrelMat);
+    mantlet.rotation.z = Math.PI / 2;
+    mantlet.position.set(0, 0.52, 1.56);
+    mantlet.castShadow = true;
+    turret.add(mantlet);
+
+    // Recoiling Long 75mm High-Velocity Cannon + Muzzle Brake + Coaxial MG
+    const tube = new THREE.Group();
+    tube.name = 'battleTube';
+    tube.position.set(0, 0.52, 0);
+
+    const barrel75 = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.165, 4.35, 12), barrelMat);
+    barrel75.rotation.x = Math.PI / 2;
+    barrel75.position.set(0, 0, 3.35);
+    barrel75.castShadow = true;
+    tube.add(barrel75);
+
+    const muzzleBrake = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.28, 0.52), panzerMat);
+    muzzleBrake.position.set(0, 0, 5.56);
+    muzzleBrake.castShadow = true;
+    tube.add(muzzleBrake);
+
+    const coax = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.25, 6), barrelMat);
+    coax.rotation.x = Math.PI / 2;
+    coax.position.set(0.42, 0.02, 2.02);
+    tube.add(coax);
+
+    turret.add(tube);
+    group.add(turret);
+  } else if (carType === 'garage_civilian' || carType === 'garage_military') {
+    // === VEHICLE CARRIER CAR (Civilian Auto Rack OR Military Armor Carrier) ===
+    const isMil = carType === 'garage_military';
+    const railMat = new THREE.MeshStandardMaterial({
+      color: isMil ? 0x3f4a36 : 0x3b424c,
+      roughness: 0.72,
+      metalness: 0.55,
+    });
+    const hazardMat = new THREE.MeshStandardMaterial({
+      map: textures.hazardStripe,
+      roughness: 0.65,
+      metalness: 0.25,
+    });
+    const deckStripMat = new THREE.MeshStandardMaterial({
+      color: isMil ? 0x4b5320 : 0x52525b,
+      roughness: 0.85,
+      metalness: 0.45,
+    });
+
+    // Twin wheel-track tread plates on deck
+    [-0.95, 0.95].forEach((tx) => {
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, CAR_LENGTH - 1.2), deckStripMat);
+      tread.position.set(tx, CAR_DECK_Y + 0.03, 0);
+      tread.receiveShadow = true;
+      group.add(tread);
+    });
+
+    // Right side (+X) fixed guardrail & bumper posts
+    const rightWall = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, isMil ? 0.78 : 0.62, CAR_LENGTH - 0.6),
+      railMat,
+    );
+    rightWall.position.set(CAR_WIDTH / 2 - 0.09, CAR_DECK_Y + (isMil ? 0.39 : 0.31), 0);
+    rightWall.castShadow = true;
+    group.add(rightWall);
+
+    // Hazard stripe band along right side and end caps
+    const stripeR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, CAR_LENGTH - 0.8), hazardMat);
+    stripeR.position.set(CAR_WIDTH / 2 + 0.01, CAR_DECK_Y + 0.22, 0);
+    group.add(stripeR);
+
+    // Left side (-X) split guardrails leaving a wide 4.8m loading bay in the center
+    [-3.9, 3.9].forEach((sz) => {
+      const sideSeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, isMil ? 0.72 : 0.56, 3.1), railMat);
+      sideSeg.position.set(-CAR_WIDTH / 2 + 0.09, CAR_DECK_Y + (isMil ? 0.36 : 0.28), sz);
+      sideSeg.castShadow = true;
+      group.add(sideSeg);
+      const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 2.9), hazardMat);
+      stripeL.position.set(-CAR_WIDTH / 2 - 0.01, CAR_DECK_Y + 0.22, sz);
+      group.add(stripeL);
+    });
+
+    // Wheel chocks & overhead amber marker frame
+    [-2.5, 2.5].forEach((cz) => {
+      [-1.0, 1.0].forEach((cx) => {
+        const chock = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.24), hazardMat);
+        chock.position.set(cx, CAR_DECK_Y + 0.07, cz);
+        group.add(chock);
+      });
+    });
+
+    if (isMil) {
+      // Heavy olive ammo crates at ends
+      [-4.6, 4.6].forEach((az) => {
+        const locker = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.65, 0.95), railMat);
+        locker.position.set(0.3, CAR_DECK_Y + 0.32, az);
+        locker.castShadow = true;
+        group.add(locker);
+      });
+      // Overhead steel gantry arch (high enough to clear the tank)
+      [-4.0, 4.0].forEach((gz) => {
+        [-CAR_WIDTH / 2 + 0.12, CAR_WIDTH / 2 - 0.12].forEach((gx) => {
+          const p = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.4, 0.18), steelMat);
+          p.position.set(gx, CAR_DECK_Y + 0.7, gz);
+          group.add(p);
+        });
+      });
+    } else {
+      // Civilian car-carrier yellow tubular rack posts & beacon bar
+      [-3.8, 3.8].forEach((gz) => {
+        [-CAR_WIDTH / 2 + 0.12, CAR_WIDTH / 2 - 0.12].forEach((gx) => {
+          const p = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.85, 0.14), brassMat);
+          p.position.set(gx, CAR_DECK_Y + 0.92, gz);
+          group.add(p);
+        });
+      });
+      const lampBar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.14, 2.2),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 }),
+      );
+      lampBar.position.set(CAR_WIDTH / 2 - 0.14, CAR_DECK_Y + 1.82, 0);
+      group.add(lampBar);
+    }
+
+    // === ANIMATED TWO-PANEL FOLDING STEEL LOADING RAMP (-X SIDE) ===
+    const rampWidth = isMil ? 4.1 : 3.4;
+    const rampPivot = new THREE.Group();
+    rampPivot.position.set(-CAR_WIDTH / 2, CAR_DECK_Y, 0);
+    // Panel 1 (inner hinged ramp, extends -1.9m along -X when flat)
+    const p1Len = 1.9;
+    const p1 = new THREE.Mesh(new THREE.BoxGeometry(p1Len, 0.12, rampWidth), railMat);
+    p1.position.set(-p1Len / 2, -0.04, 0);
+    p1.castShadow = true;
+    p1.receiveShadow = true;
+    rampPivot.add(p1);
+    [-rampWidth / 2 + 0.12, rampWidth / 2 - 0.12].forEach((ez) => {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(p1Len, 0.12, 0.16), hazardMat);
+      curb.position.set(-p1Len / 2, 0.06, ez);
+      rampPivot.add(curb);
+    });
+
+    // Panel 2 (outer tip hinged to end of panel 1, unfolds to reach y=0 cleanly)
+    const tipPivot = new THREE.Group();
+    tipPivot.position.set(-p1Len, 0, 0);
+    const p2Len = 1.9;
+    const p2 = new THREE.Mesh(new THREE.BoxGeometry(p2Len, 0.1, rampWidth - 0.08), railMat);
+    p2.position.set(-p2Len / 2, -0.03, 0);
+    p2.castShadow = true;
+    p2.receiveShadow = true;
+    tipPivot.add(p2);
+    [-rampWidth / 2 + 0.16, rampWidth / 2 - 0.16].forEach((ez) => {
+      const curb2 = new THREE.Mesh(new THREE.BoxGeometry(p2Len, 0.1, 0.14), hazardMat);
+      curb2.position.set(-p2Len / 2, 0.05, ez);
+      tipPivot.add(curb2);
+    });
+    // Glowing guide strip when ramp is deployed
+    const rampGuideMat = new THREE.MeshBasicMaterial({
+      color: isMil ? 0x84cc16 : 0xfbbf24,
+      transparent: true,
+      opacity: 0,
+    });
+    const guideStrip = new THREE.Mesh(new THREE.BoxGeometry(p1Len + p2Len - 0.3, 0.03, 0.38), rampGuideMat);
+    guideStrip.position.set(-(p1Len + p2Len) / 2, 0.04, 0);
+    rampPivot.add(guideStrip);
+
+    rampPivot.add(tipPivot);
+    // Start stowed vertically folded
+    rampPivot.rotation.z = -1.52;
+    tipPivot.rotation.z = Math.PI - 0.12;
+    group.add(rampPivot);
+
+    group.userData.rampPivot = rampPivot;
+    group.userData.rampTipPivot = tipPivot;
+    group.userData.rampGuideMat = rampGuideMat;
+    group.userData.rampDeployed = 0; // 0=stowed, 1=lowered
+    group.userData.carrierKind = isMil ? 'military' : 'civilian';
+  } else if (carType === 'railway_crane') {
+    // === HEAVY RAILWAY RECOVERY CRANE CAR ===
+    const yellowMat = new THREE.MeshStandardMaterial({
+      color: 0xd97706,
+      roughness: 0.56,
+      metalness: 0.45,
+    });
+    const darkMat = new THREE.MeshStandardMaterial({
+      color: 0x26292e,
+      roughness: 0.65,
+      metalness: 0.72,
+    });
+    const hazardMat = new THREE.MeshStandardMaterial({
+      map: textures.hazardStripe,
+      roughness: 0.65,
+      metalness: 0.25,
+    });
+
+    // Heavy reinforced outrigger frame bed
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(CAR_WIDTH - 0.1, 0.38, CAR_LENGTH - 0.6), darkMat);
+    bed.position.set(0, CAR_DECK_Y + 0.19, 0);
+    bed.castShadow = true;
+    bed.receiveShadow = true;
+    group.add(bed);
+
+    // 4 deployable hydraulic outrigger beams (animated outward/down when recovering)
+    const outriggers: THREE.Group[] = [];
+    [
+      [-1, -3.5],
+      [1, -3.5],
+      [-1, 3.5],
+      [1, 3.5],
+    ].forEach(([sx, oz]) => {
+      const rig = new THREE.Group();
+      rig.position.set(sx * 2.1, CAR_DECK_Y + 0.18, oz);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.22, 0.32), hazardMat);
+      beam.position.set(sx * 0.45, 0, 0);
+      rig.add(beam);
+      const jack = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.95, 8), darkMat);
+      jack.position.set(sx * 1.1, -0.45, 0);
+      rig.add(jack);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.12, 0.65), yellowMat);
+      foot.position.set(sx * 1.1, -0.92, 0);
+      rig.add(foot);
+      rig.position.x = sx * 1.25;
+      rig.position.y = CAR_DECK_Y + 0.24;
+      group.add(rig);
+      outriggers.push(rig);
+    });
+
+    // Rotating crane turret cab & counterweight
+    const craneTurret = new THREE.Group();
+    craneTurret.position.set(0, CAR_DECK_Y + 0.38, 0);
+
+    const slewRing = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.45, 0.26, 12), darkMat);
+    slewRing.position.y = 0.13;
+    craneTurret.add(slewRing);
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.55, 3.4), yellowMat);
+    body.position.set(0, 1.0, -0.4);
+    body.castShadow = true;
+    craneTurret.add(body);
+
+    const counterweight = new THREE.Mesh(new THREE.BoxGeometry(2.65, 1.1, 1.25), darkMat);
+    counterweight.position.set(0, 0.85, -2.55);
+    counterweight.castShadow = true;
+    craneTurret.add(counterweight);
+
+    const cabGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(1.05, 0.72, 1.1),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, opacity: 0.55, transparent: true, roughness: 0.2 }),
+    );
+    cabGlass.position.set(0.75, 1.25, 0.95);
+    craneTurret.add(cabGlass);
+
+    // Warning beacon light on roof
+    const beacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.16, 0.22, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24 }),
+    );
+    beacon.position.set(-0.6, 1.9, -0.2);
+    craneTurret.add(beacon);
+
+    // Lattice steel boom arm (hinged inside turret)
+    const craneBoom = new THREE.Group();
+    craneBoom.position.set(0, 1.35, 0.95);
+    const boomLen = 7.4;
+    [-0.36, 0.36].forEach((bx) => {
+      const spar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, boomLen), yellowMat);
+      spar.position.set(bx, 0, boomLen / 2);
+      spar.castShadow = true;
+      craneBoom.add(spar);
+    });
+    for (let z = 0.8; z < boomLen - 0.3; z += 1.1) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.12, 0.14), darkMat);
+      strut.position.set(0, 0, z);
+      craneBoom.add(strut);
+    }
+    const pulleyHead = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.42, 0.65), darkMat);
+    pulleyHead.position.set(0, 0, boomLen);
+    craneBoom.add(pulleyHead);
+
+    // Hoist cable & heavy steel hook hanging vertically from boom tip
+    const cableGroup = new THREE.Group();
+    cableGroup.position.set(0, 0, boomLen);
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 3.0, 6), darkMat);
+    cable.position.y = -1.5;
+    cableGroup.add(cable);
+    const hookBlock = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.38), hazardMat);
+    hookBlock.position.y = -3.0;
+    cableGroup.add(hookBlock);
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.06, 6, 10, Math.PI * 1.45), darkMat);
+    hook.rotation.z = Math.PI * 0.7;
+    hook.position.y = -3.32;
+    cableGroup.add(hook);
+
+    craneBoom.add(cableGroup);
+    craneBoom.rotation.x = -0.58; // tilted up nicely
+    cableGroup.rotation.x = 0.58; // counter-rotate so cable hangs straight down
+    craneTurret.add(craneBoom);
+    group.add(craneTurret);
+
+    group.userData.craneTurret = craneTurret;
+    group.userData.craneBoom = craneBoom;
+    group.userData.craneCable = cableGroup;
+    group.userData.craneOutriggers = outriggers;
   } else {
     // === OPEN FLATCAR ===
     [-CAR_WIDTH / 2 + 0.08, CAR_WIDTH / 2 - 0.08].forEach((sx) => {
@@ -1028,19 +1670,38 @@ export function buildTrainCar(
   coupler.position.set(0, 0.56, CAR_LENGTH / 2 + CAR_GAP / 2);
   group.add(coupler);
 
-  // Boarding side steps
+  // Drooping rubber air-brake hose loops between couplers
+  const hoseMat = new THREE.MeshStandardMaterial({ color: 0x18191c, roughness: 0.9, metalness: 0.1 });
+  [-0.36, 0.36].forEach((hx) => {
+    const hose = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.035, 5, 10, Math.PI), hoseMat);
+    hose.rotation.z = Math.PI;
+    hose.rotation.y = Math.PI / 2;
+    hose.position.set(hx, 0.48, CAR_LENGTH / 2 + CAR_GAP / 2);
+    group.add(hose);
+  });
+
+  // Boarding side steps & grab-iron ladder rungs
   [-CAR_WIDTH / 2 - 0.18, CAR_WIDTH / 2 + 0.18].forEach((sx) => {
     const step = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 1.5), steelMat);
     step.position.set(sx, 0.45, 0);
     group.add(step);
+    const grab = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.85, 6), steelMat);
+    grab.position.set(sx * 0.96, CAR_DECK_Y + 0.32, CAR_LENGTH / 2 - 0.42);
+    group.add(grab);
   });
 
-  // Bogie Trucks
+  // Bogie Trucks + coil spring accents
+  const springMat = new THREE.MeshStandardMaterial({ color: 0x2a2e35, roughness: 0.55, metalness: 0.65 });
   [-CAR_LENGTH / 2 + 2.1, CAR_LENGTH / 2 - 2.1].forEach((bz) => {
     [-TRACK_GAUGE / 2 - 0.16, TRACK_GAUGE / 2 + 0.16].forEach((bx) => {
       const bogieFrame = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.32, 2.4), steelMat);
       bogieFrame.position.set(bx, 0.46, bz);
       group.add(bogieFrame);
+      [-0.28, 0.28].forEach((sz) => {
+        const spring = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.28, 6), springMat);
+        spring.position.set(bx, 0.44, bz + sz);
+        group.add(spring);
+      });
     });
   });
   [-CAR_LENGTH / 2 + 1.45, -CAR_LENGTH / 2 + 2.75, CAR_LENGTH / 2 - 2.75, CAR_LENGTH / 2 - 1.45].forEach(
@@ -1993,7 +2654,12 @@ export function buildWastelandLandmark(
     | 'small_fort_workshop'
     | 'farmland'
     | 'yard_gantry'
-    | 'station_fortress',
+    | 'station_fortress'
+    | 'ruined_building'
+    | 'war_torn_zone'
+    | 'overgrown_grove'
+    | 'abandoned_convoy'
+    | 'watch_ruin',
   textures: ProceduralTextureSet,
 ): THREE.Group {
   const group = new THREE.Group();
@@ -2228,6 +2894,364 @@ export function buildWastelandLandmark(
     workshopHalo.position.set(1.9, 2.2, 1.8);
     workshopHalo.userData.isGlow = true;
     group.add(workshopHalo);
+  } else if (kind === 'ruined_building') {
+    // Collapsed multi-story concrete/brick apartment shell with blown-out windows, rebar & creeping moss
+    const brickMat = new THREE.MeshStandardMaterial({ color: 0x6b4032, roughness: 0.96 });
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.9 });
+    const slabBase = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.22, 10.5), concreteMat);
+    slabBase.position.y = 0.11;
+    slabBase.receiveShadow = true;
+    group.add(slabBase);
+
+    // Standing jagged corner walls with window cutouts simulated by dark recessed voids
+    const w1 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 6.2, 8.8), brickMat);
+    w1.position.set(-4.9, 3.1, -0.4);
+    w1.castShadow = true;
+    w1.receiveShadow = true;
+    group.add(w1);
+
+    const w2 = new THREE.Mesh(new THREE.BoxGeometry(9.6, 4.8, 0.85), concreteMat);
+    w2.position.set(-0.4, 2.4, -4.6);
+    w2.castShadow = true;
+    w2.receiveShadow = true;
+    group.add(w2);
+
+    const w3 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.8, 4.8), brickMat);
+    w3.position.set(4.5, 1.4, -2.5);
+    w3.castShadow = true;
+    group.add(w3);
+
+    // Dark window openings along standing walls
+    const winVoidMat = new THREE.MeshBasicMaterial({ color: 0x111317 });
+    [-2.4, 0.4, 3.0].forEach((wz) => {
+      [2.1, 4.4].forEach((wy) => {
+        if (wy > 3.5 && wz > 1.8) return;
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.15, 1.1), winVoidMat);
+        win.position.set(-4.9, wy, wz);
+        group.add(win);
+      });
+    });
+    [-2.6, 0.2, 2.8].forEach((wx) => {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.2, 0.92), winVoidMat);
+      win.position.set(wx, 2.6, -4.6);
+      group.add(win);
+    });
+
+    // Collapsed angled floor slab & twisted rebar
+    const collapsed = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.45, 5.4), concreteMat);
+    collapsed.position.set(-0.8, 1.85, 0.2);
+    collapsed.rotation.set(0.32, 0.08, -0.28);
+    collapsed.castShadow = true;
+    collapsed.receiveShadow = true;
+    group.add(collapsed);
+
+    for (let i = 0; i < 4; i++) {
+      const rod = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.0, 0.1), steelMat);
+      rod.position.set(-4.5 + i * 2.2, 5.0 + (i % 2) * 0.8, -4.6);
+      rod.rotation.set(0.2 * (i - 1.5), 0, -0.35 + i * 0.15);
+      group.add(rod);
+    }
+
+    // Scattered rubble & moss overgrowth reclaiming the ruin
+    for (let i = 0; i < 6; i++) {
+      const chunk = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9 + (i % 3) * 0.5, 0.45 + (i % 2) * 0.3, 0.8 + (i % 2) * 0.4),
+        i % 2 === 0 ? brickMat : concreteMat,
+      );
+      chunk.position.set(-2.5 + (i % 4) * 2.1, 0.28, 1.4 + Math.floor(i / 3) * 2.2);
+      chunk.rotation.set(0.2, i * 0.8, -0.15);
+      chunk.castShadow = true;
+      group.add(chunk);
+    }
+    [
+      [-5.1, 0.55, 2.6, 0.9],
+      [3.8, 0.45, 2.9, 1.1],
+      [-2.1, 0.5, 4.4, 0.85],
+    ].forEach(([mx, my, mz, ms]) => {
+      const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(ms, 0), mossMat);
+      shrub.position.set(mx, my, mz);
+      shrub.scale.set(1.2, 0.75, 1.1);
+      shrub.castShadow = true;
+      group.add(shrub);
+    });
+  } else if (kind === 'war_torn_zone') {
+    // Bombed-out battlefield: cratered dirt, wrecked tank hull, sandbag parapet, barbed stakes & smoldering embers
+    const sootMat = new THREE.MeshStandardMaterial({ color: 0x1e1b18, roughness: 0.98 });
+    const tankWreckMat = new THREE.MeshStandardMaterial({
+      map: textures.weatheredSteel,
+      color: 0x45493a,
+      roughness: 0.88,
+      metalness: 0.5,
+    });
+    const emberMat = new THREE.MeshBasicMaterial({
+      color: 0xff6b24,
+      transparent: true,
+      opacity: 0.82,
+    });
+    emberMat.userData.baseOpacity = 0.82;
+
+    // Blast crater depressions
+    [
+      [0, 0, 3.6],
+      [-4.2, 3.2, 2.3],
+      [4.5, -2.8, 2.1],
+    ].forEach(([cx, cz, cr]) => {
+      const scorch = new THREE.Mesh(new THREE.CircleGeometry(cr, 12), sootMat);
+      scorch.rotation.x = -Math.PI / 2;
+      scorch.position.set(cx, 0.03, cz);
+      scorch.receiveShadow = true;
+      group.add(scorch);
+
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(cr * 0.9, 0.28, 5, 12), concreteMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(cx, 0.05, cz);
+      rim.receiveShadow = true;
+      group.add(rim);
+    });
+
+    // Knocked-out rusted tank wreck tilted beside crater
+    const wreck = new THREE.Group();
+    wreck.position.set(-1.6, 0.55, -2.6);
+    wreck.rotation.set(0.12, 0.72, -0.18);
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 4.4), tankWreckMat);
+    hull.castShadow = true;
+    wreck.add(hull);
+    const tur = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.75, 1.9), tankWreckMat);
+    tur.position.set(0.1, 0.85, -0.2);
+    tur.rotation.y = 0.48;
+    tur.castShadow = true;
+    wreck.add(tur);
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.8, 6), steelMat);
+    tube.rotation.x = Math.PI / 2 + 0.18;
+    tube.position.set(0.6, 0.92, 1.4);
+    wreck.add(tube);
+    group.add(wreck);
+
+    // Curved sandbag trench nest & tilted wooden tank-trap stakes
+    for (let i = 0; i < 6; i++) {
+      const a = -0.8 + i * 0.32;
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.42, 0.52), sandbagMat);
+      bag.position.set(3.2 + Math.sin(a) * 2.1, 0.21, 2.4 + Math.cos(a) * 1.4);
+      bag.rotation.y = a;
+      bag.castShadow = true;
+      group.add(bag);
+    }
+    for (let i = 0; i < 4; i++) {
+      const stake = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.45, 0.18), woodMat);
+      stake.position.set(-4.6 + i * 1.4, 0.55, 4.6 - (i % 2) * 0.7);
+      stake.rotation.set(0.35, i * 0.6, -0.28);
+      stake.castShadow = true;
+      group.add(stake);
+    }
+
+    // Charred dead tree stumps + faint glowing smoldering embers
+    [
+      [5.4, 0.9, -4.4],
+      [-5.6, 1.1, -1.2],
+    ].forEach(([tx, ty, tz]) => {
+      const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.36, ty * 2, 6), sootMat);
+      stump.position.set(tx, ty, tz);
+      stump.rotation.z = 0.12;
+      stump.castShadow = true;
+      group.add(stump);
+    });
+    const emberHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: textures.lightHalo,
+        color: 0xff6b24,
+        transparent: true,
+        opacity: 0.65,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    emberHalo.position.set(-1.3, 1.1, -2.5);
+    emberHalo.scale.set(4.5, 4.5, 1);
+    emberHalo.userData.isGlow = true;
+    emberHalo.userData.baseOpacity = 0.65;
+    group.add(emberHalo);
+    const emberDot = new THREE.Mesh(new THREE.DodecahedronGeometry(0.26, 0), emberMat);
+    emberDot.position.set(-1.4, 0.9, -2.4);
+    emberDot.userData.isGlow = true;
+    group.add(emberDot);
+  } else if (kind === 'overgrown_grove') {
+    // Lush overgrown clearing: mossy stone ruins, vine-draped arch, dense ferns & wildflowers
+    const mossFloorMat = new THREE.MeshStandardMaterial({ color: 0x2f4318, roughness: 0.96 });
+    const fernMat = new THREE.MeshStandardMaterial({ color: 0x3f6e1c, roughness: 0.88 });
+    const brightFernMat = new THREE.MeshStandardMaterial({ color: 0x5c8f29, roughness: 0.85 });
+    const flowerMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.7 });
+
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(6.8, 12), mossFloorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = 0.025;
+    floor.receiveShadow = true;
+    group.add(floor);
+
+    // Ancient mossy stone archway
+    [-2.4, 2.4].forEach((px) => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.95, 4.2, 0.95), concreteMat);
+      col.position.set(px, 2.1, -1.2);
+      col.castShadow = true;
+      group.add(col);
+    });
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.85, 1.15), concreteMat);
+    lintel.position.set(0, 4.4, -1.2);
+    lintel.rotation.z = -0.04;
+    lintel.castShadow = true;
+    group.add(lintel);
+
+    // Hanging vine curtains & dense fern/shrub clusters
+    [-2.1, -0.6, 1.2, 2.5].forEach((vx, idx) => {
+      const vine = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.2 + (idx % 2) * 0.9, 0.3), fernMat);
+      vine.position.set(vx, 3.2 - (idx % 2) * 0.3, -0.65);
+      group.add(vine);
+    });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const rad = 2.6 + (i % 3) * 1.4;
+      const bush = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.75 + (i % 2) * 0.35, 0),
+        i % 2 === 0 ? fernMat : brightFernMat,
+      );
+      bush.position.set(Math.cos(a) * rad, 0.55, Math.sin(a) * rad);
+      bush.scale.set(1.25, 0.8, 1.15);
+      bush.castShadow = true;
+      group.add(bush);
+    }
+    // Tiny scattered yellow wildflower flecks
+    for (let i = 0; i < 7; i++) {
+      const fl = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), flowerMat);
+      fl.position.set(-3.2 + i * 1.05, 0.28, 1.6 + Math.sin(i * 1.8) * 1.8);
+      group.add(fl);
+    }
+    // Fallen moss-covered stone block
+    const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05, 0), concreteMat);
+    boulder.position.set(1.1, 0.52, 2.4);
+    boulder.scale.set(1.4, 0.65, 1.1);
+    boulder.castShadow = true;
+    group.add(boulder);
+  } else if (kind === 'abandoned_convoy') {
+    // Cracked asphalt stretch + rusted military cargo truck + flipped sedan + scattered crates
+    const roadMat = new THREE.MeshStandardMaterial({
+      map: textures.asphaltRoad,
+      roughness: 0.92,
+      metalness: 0.04,
+    });
+    const oliveMat = new THREE.MeshStandardMaterial({ color: 0x4b5838, roughness: 0.84, metalness: 0.32 });
+    const sedanMat = new THREE.MeshStandardMaterial({ color: 0x7a4236, roughness: 0.82, metalness: 0.45 });
+
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 18.0), roadMat);
+    road.rotation.x = -Math.PI / 2;
+    road.position.y = 0.03;
+    road.receiveShadow = true;
+    group.add(road);
+
+    // Abandoned military truck cab + tarp bed
+    const truck = new THREE.Group();
+    truck.position.set(-0.6, 0, -2.5);
+    truck.rotation.y = 0.16;
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.65, 2.0), oliveMat);
+    cab.position.set(0, 1.15, 2.2);
+    cab.castShadow = true;
+    truck.add(cab);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.9, 4.0), oliveMat);
+    bed.position.set(0, 1.35, -1.0);
+    bed.castShadow = true;
+    truck.add(bed);
+    [
+      [-1.0, 2.1],
+      [1.0, 2.1],
+      [-1.0, -1.8],
+      [1.0, -1.8],
+    ].forEach(([wx, wz]) => {
+      const wh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.42, 0.3, 8),
+        new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.95 }),
+      );
+      wh.rotation.z = Math.PI / 2;
+      wh.position.set(wx, 0.42, wz);
+      truck.add(wh);
+    });
+    group.add(truck);
+
+    // Overturned rusted sedan
+    const car = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.95, 3.8), sedanMat);
+    car.position.set(1.4, 0.65, 4.2);
+    car.rotation.set(0.08, -0.58, 0.62);
+    car.castShadow = true;
+    group.add(car);
+
+    // Scattered supply crates
+    [
+      [1.9, 0.38, -2.1],
+      [-2.1, 0.38, 1.6],
+    ].forEach(([cx, cy, cz]) => {
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.76, 0.9), woodMat);
+      crate.position.set(cx, cy, cz);
+      crate.rotation.y = cx * 0.6;
+      crate.castShadow = true;
+      group.add(crate);
+    });
+  } else if (kind === 'watch_ruin') {
+    // Half-collapsed concrete/steel watchtower & water tank with blinking red aviation beacon
+    const legGeo = new THREE.BoxGeometry(0.32, 6.4, 0.32);
+    [
+      [-1.4, -1.4],
+      [1.4, -1.4],
+      [-1.4, 1.4],
+      [1.4, 1.4],
+    ].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(legGeo, steelMat);
+      leg.position.set(lx, 3.1, lz);
+      leg.rotation.set(lx > 0 ? 0.04 : -0.04, 0, lz > 0 ? 0.04 : -0.04);
+      leg.castShadow = true;
+      group.add(leg);
+    });
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 2.8, 10), steelMat);
+    tank.position.set(0.15, 7.2, 0.1);
+    tank.rotation.z = -0.14;
+    tank.castShadow = true;
+    group.add(tank);
+
+    const catwalk = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.18, 4.2), concreteMat);
+    catwalk.position.set(0, 5.7, 0);
+    catwalk.rotation.z = -0.08;
+    catwalk.castShadow = true;
+    group.add(catwalk);
+
+    const basePad = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.35, 4.8), concreteMat);
+    basePad.position.y = 0.18;
+    basePad.receiveShadow = true;
+    group.add(basePad);
+
+    const redBeaconMat = new THREE.MeshBasicMaterial({
+      color: 0xef4444,
+      transparent: true,
+      opacity: 0.9,
+    });
+    redBeaconMat.userData.baseOpacity = 0.9;
+    const redBeacon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 6, 6),
+      redBeaconMat,
+    );
+    redBeacon.position.set(0.4, 8.85, 0.1);
+    redBeacon.userData.isGlow = true;
+    group.add(redBeacon);
+    const beaconHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: textures.lightHalo,
+        color: 0xef4444,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    beaconHalo.position.set(0.4, 8.85, 0.1);
+    beaconHalo.scale.set(3.2, 3.2, 1);
+    beaconHalo.userData.isGlow = true;
+    beaconHalo.userData.baseOpacity = 0.55;
+    group.add(beaconHalo);
   } else if (kind === 'station_fortress') {
     // Large Fortified Railway Station with Enclosing Perimeter Fortress Walls!
     // Ground inside compound (-11.5 .. +4.0 around local origin X = -8.5)
@@ -2320,12 +3344,26 @@ export function buildWastelandLandmark(
       group.add(towerBeam);
     });
 
-    // Sandbag battlements flanking boarding gate
+    // Sandbag battlements & warm glowing barrel braziers flanking boarding gate
+    const barrelMat = new THREE.MeshStandardMaterial({ color: 0x3f2e21, roughness: 0.85, metalness: 0.4 });
+    const emberMat = new THREE.MeshBasicMaterial({ color: 0xff7b29 });
     [-3.4, 3.4].forEach((bz) => {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.0, 1.8), sandbagMat);
       wall.position.set(4.8, 1.3, bz);
       wall.castShadow = true;
       group.add(wall);
+
+      const brazier = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.92, 8), barrelMat);
+      brazier.position.set(5.45, 0.92, bz * 0.72);
+      brazier.castShadow = true;
+      group.add(brazier);
+      const fire = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.52, 6), emberMat);
+      fire.position.set(5.45, 1.56, bz * 0.72);
+      group.add(fire);
+      const fHalo = makeHeliumHalo(textures, 0xf97316, 2.4, 0.58);
+      fHalo.position.set(5.45, 1.62, bz * 0.72);
+      fHalo.userData.isGlow = true;
+      group.add(fHalo);
     });
 
     // Warm station lanterns along canopy
@@ -2526,4 +3564,707 @@ export function buildEnemyFortificationMesh(textures: ProceduralTextureSet): {
 
   return { group, intactGroup, ruinsGroup, turretHead };
 }
+
+export interface GroundVehicleMesh {
+  group: THREE.Group;
+  wheels: THREE.Object3D[];
+  turret?: THREE.Group;
+  headlight?: THREE.SpotLight;
+  headlightTarget?: THREE.Object3D;
+  bodyGroup?: THREE.Group;
+  antenna?: THREE.Object3D;
+  barrelGroup?: THREE.Object3D;
+}
+
+export function buildGroundVehicleMesh(
+  kind: VehicleKind,
+  textures: ProceduralTextureSet,
+): GroundVehicleMesh {
+  const group = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  group.add(bodyGroup);
+  const wheels: THREE.Object3D[] = [];
+
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.92, metalness: 0.08 });
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0x47505c,
+    roughness: 0.52,
+    metalness: 0.76,
+    bumpMap: textures.weatheredSteelBump,
+    bumpScale: 0.03,
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x7dd3fc,
+    opacity: 0.44,
+    transparent: true,
+    roughness: 0.12,
+    metalness: 0.35,
+  });
+  const lightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+  if (kind === 'civ_bike') {
+    // === SCAVENGER OFF-ROAD MOTORCYCLE (leanable chassis!) ===
+    const paintMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.44, metalness: 0.42 });
+    const leatherMat = new THREE.MeshStandardMaterial({ color: 0x3b2416, roughness: 0.92 });
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 1.48), steelMat);
+    frame.position.set(0, 0.62, 0);
+    frame.castShadow = true;
+    bodyGroup.add(frame);
+
+    const engineBlock = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.46), steelMat);
+    engineBlock.position.set(0, 0.5, 0.08);
+    bodyGroup.add(engineBlock);
+
+    const tank = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.64), paintMat);
+    tank.position.set(0, 0.89, 0.18);
+    tank.castShadow = true;
+    bodyGroup.add(tank);
+
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.62), leatherMat);
+    seat.position.set(0, 0.84, -0.36);
+    bodyGroup.add(seat);
+
+    // Angled front fork tubes & handlebars with grips
+    [-0.12, 0.12].forEach((fx) => {
+      const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 6), steelMat);
+      fork.position.set(fx, 0.72, 0.62);
+      fork.rotation.x = -0.32;
+      bodyGroup.add(fork);
+    });
+    const handlebars = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.06), steelMat);
+    handlebars.position.set(0, 1.09, 0.5);
+    bodyGroup.add(handlebars);
+
+    // Swept exhaust pipe
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.92, 6), steelMat);
+    exhaust.rotation.x = Math.PI / 2 - 0.12;
+    exhaust.position.set(0.22, 0.48, -0.34);
+    bodyGroup.add(exhaust);
+
+    // Headlight bezel & red tail light
+    const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.1, 8), steelMat);
+    bezel.rotation.x = Math.PI / 2;
+    bezel.position.set(0, 0.92, 0.74);
+    bodyGroup.add(bezel);
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 8), lightMat);
+    lamp.rotation.x = Math.PI / 2;
+    lamp.position.set(0, 0.92, 0.79);
+    bodyGroup.add(lamp);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.05), tailLightMat);
+    tail.position.set(0, 0.82, -0.82);
+    bodyGroup.add(tail);
+
+    // Saddlebags
+    [-0.27, 0.27].forEach((sx) => {
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.44), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.92 }));
+      bag.position.set(sx, 0.62, -0.45);
+      bag.castShadow = true;
+      bodyGroup.add(bag);
+    });
+
+    // Two knobby wheels
+    [-0.74, 0.74].forEach((wz) => {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.2, 12), tireMat);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(0, 0.34, wz);
+      w.castShadow = true;
+      group.add(w);
+      wheels.push(w);
+    });
+
+    return { group, bodyGroup, wheels };
+  }
+
+  if (kind === 'civ_car') {
+    // === 4x4 SCAVENGER SCOUT CAR (roll cage, jerry can, bull-bar, suspension lean) ===
+    const bodyMat = new THREE.MeshStandardMaterial({
+      map: textures.weatheredSteel,
+      bumpMap: textures.weatheredSteelBump,
+      bumpScale: 0.035,
+      roughnessMap: textures.weatheredSteelRoughness,
+      color: 0xc2a878,
+      roughness: 0.72,
+      metalness: 0.35,
+    });
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.62, 3.65), bodyMat);
+    chassis.position.set(0, 0.72, 0);
+    chassis.castShadow = true;
+    chassis.receiveShadow = true;
+    bodyGroup.add(chassis);
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.68, 2.05), bodyMat);
+    cabin.position.set(0, 1.32, -0.35);
+    cabin.castShadow = true;
+    bodyGroup.add(cabin);
+
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.46, 0.08), glassMat);
+    windshield.position.set(0, 1.3, 0.68);
+    windshield.rotation.x = -0.22;
+    bodyGroup.add(windshield);
+
+    // Exterior roll-cage pillars
+    [-0.78, 0.78].forEach((px) => {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.72, 6), steelMat);
+      bar.position.set(px, 1.34, 0.68);
+      bar.rotation.x = -0.22;
+      bodyGroup.add(bar);
+    });
+
+    // Heavy front bull-bar with tow hooks & rear bumper
+    const bullBar = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.32, 0.16), steelMat);
+    bullBar.position.set(0, 0.66, 1.88);
+    bullBar.castShadow = true;
+    bodyGroup.add(bullBar);
+    [-0.58, 0.58].forEach((hx) => {
+      const barUp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.12), steelMat);
+      barUp.position.set(hx, 0.88, 1.9);
+      bodyGroup.add(barUp);
+    });
+
+    // Roof cargo rack, red jerry can & yellow beacon
+    const rack = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.1, 1.48), steelMat);
+    rack.position.set(0, 1.72, -0.4);
+    bodyGroup.add(rack);
+    const pack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.62, 0.28, 0.68),
+      new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.78 }),
+    );
+    pack.position.set(-0.28, 1.88, -0.45);
+    pack.castShadow = true;
+    bodyGroup.add(pack);
+    const jerry = new THREE.Mesh(
+      new THREE.BoxGeometry(0.26, 0.42, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.65, metalness: 0.2 }),
+    );
+    jerry.position.set(0.95, 0.96, -1.45);
+    bodyGroup.add(jerry);
+    const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.22), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+    beacon.position.set(0, 1.76, 0.45);
+    bodyGroup.add(beacon);
+
+    // Headlights & red rear brake lights
+    [-0.62, 0.62].forEach((lx) => {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.08), lightMat);
+      hl.position.set(lx, 0.78, 1.84);
+      bodyGroup.add(hl);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.06), tailLightMat);
+      tl.position.set(lx, 0.78, -1.84);
+      bodyGroup.add(tl);
+    });
+
+    // Spare wheel mounted on rear
+    const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.22, 10), tireMat);
+    spare.rotation.x = Math.PI / 2;
+    spare.position.set(0, 0.92, -1.9);
+    bodyGroup.add(spare);
+
+    // 4 rugged tires with steel rims
+    [
+      [-0.95, 1.15],
+      [0.95, 1.15],
+      [-0.95, -1.15],
+      [0.95, -1.15],
+    ].forEach(([wx, wz]) => {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.28, 12), tireMat);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(wx, 0.4, wz);
+      w.castShadow = true;
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 8), steelMat);
+      rim.rotation.z = Math.PI / 2;
+      w.add(rim);
+      group.add(w);
+      wheels.push(w);
+    });
+
+    return { group, bodyGroup, wheels };
+  }
+
+  // === MILITARY ARMORED LIGHT TANK (skirts, basket, whip antenna, recoiling 75mm) ===
+  const oliveMat = new THREE.MeshStandardMaterial({
+    map: textures.auroraGreen,
+    bumpMap: textures.weatheredSteelBump,
+    bumpScale: 0.04,
+    roughnessMap: textures.weatheredSteelRoughness,
+    color: 0x4f5f3c,
+    roughness: 0.78,
+    metalness: 0.44,
+  });
+  const treadMat = new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 0.92, metalness: 0.52 });
+
+  // Wide heavy armored tracks + road-wheel bogies + protective side skirts
+  [-1.12, 1.12].forEach((tx) => {
+    const track = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.76, 4.35), treadMat);
+    track.position.set(tx, 0.4, 0);
+    track.castShadow = true;
+    track.receiveShadow = true;
+    group.add(track);
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.36, 4.15), oliveMat);
+    skirt.position.set(tx + (tx > 0 ? 0.34 : -0.34), 0.76, 0);
+    skirt.castShadow = true;
+    group.add(skirt);
+    [-1.4, -0.5, 0.5, 1.4].forEach((wz) => {
+      const bogie = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.66, 10), steelMat);
+      bogie.rotation.z = Math.PI / 2;
+      bogie.position.set(tx, 0.3, wz);
+      group.add(bogie);
+      wheels.push(bogie);
+    });
+  });
+
+  // Sloped armored hull & tow shackles
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.72, 3.95), oliveMat);
+  hull.position.set(0, 0.86, 0);
+  hull.castShadow = true;
+  hull.receiveShadow = true;
+  bodyGroup.add(hull);
+
+  const glacis = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.5, 1.18), oliveMat);
+  glacis.rotation.x = 0.45;
+  glacis.position.set(0, 0.74, 2.02);
+  glacis.castShadow = true;
+  bodyGroup.add(glacis);
+
+  [-0.7, 0.7].forEach((sx) => {
+    const shackle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.28), steelMat);
+    shackle.position.set(sx, 0.62, 2.48);
+    bodyGroup.add(shackle);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.08), tailLightMat);
+    tail.position.set(sx, 1.0, -2.0);
+    bodyGroup.add(tail);
+  });
+
+  // Rear exhaust grilles & lamp
+  const exhaust = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.2, 0.85), treadMat);
+  exhaust.position.set(0, 1.24, -1.3);
+  bodyGroup.add(exhaust);
+
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.12), lightMat);
+  lamp.position.set(-0.68, 1.04, 1.98);
+  bodyGroup.add(lamp);
+
+  // Rotating turret + stowage basket + swaying whip antenna + recoiling 75mm cannon
+  const turret = new THREE.Group();
+  turret.position.set(0, 1.24, 0.15);
+  const turBody = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.66, 1.88), oliveMat);
+  turBody.position.set(0, 0.33, -0.05);
+  turBody.castShadow = true;
+  turret.add(turBody);
+
+  const basket = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.34, 0.48), steelMat);
+  basket.position.set(0, 0.32, -1.18);
+  turret.add(basket);
+
+  const cupola = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.24, 10), steelMat);
+  cupola.position.set(-0.32, 0.72, -0.2);
+  turret.add(cupola);
+
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 1.75, 4), steelMat);
+  antenna.position.set(0.68, 1.4, -0.82);
+  turret.add(antenna);
+
+  const barrelGroup = new THREE.Group();
+  barrelGroup.position.set(0, 0.36, 0.75);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, 3.1, 8), steelMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0, 1.2);
+  barrel.castShadow = true;
+  barrelGroup.add(barrel);
+
+  const brake = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.32, 8), treadMat);
+  brake.rotation.x = Math.PI / 2;
+  brake.position.set(0, 0, 2.72);
+  barrelGroup.add(brake);
+
+  turret.add(barrelGroup);
+  bodyGroup.add(turret);
+  return { group, bodyGroup, wheels, turret, antenna, barrelGroup };
+}
+
+export function buildDerelictRailcarMesh(
+  carType: CarType,
+  textures: ProceduralTextureSet,
+): THREE.Group {
+  const wrap = new THREE.Group();
+  const car = buildTrainCar(0, textures, carType);
+  car.group.rotation.z = 0.18;
+  car.group.rotation.y = 0.12;
+  car.group.position.y = -0.18;
+  wrap.add(car.group);
+
+  // Amber salvage flare beacon on top so player spots heavy salvage targets clearly
+  const flarePole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.06, 1.4, 6),
+    new THREE.MeshStandardMaterial({ color: 0x3f3f46 }),
+  );
+  flarePole.position.set(-1.5, 2.2, 0);
+  wrap.add(flarePole);
+  const beacon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.26, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24 }),
+  );
+  beacon.position.set(-1.5, 3.0, 0);
+  wrap.add(beacon);
+
+  return wrap;
+}
+
+export function buildMilitaryBaseMesh(textures: ProceduralTextureSet): {
+  group: THREE.Group;
+  turretHead: THREE.Group;
+  radarDish: THREE.Object3D;
+} {
+  const group = new THREE.Group();
+  const concMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.92, metalness: 0.1 });
+  const oliveMat = new THREE.MeshStandardMaterial({
+    map: textures.auroraGreen,
+    bumpMap: textures.weatheredSteelBump,
+    bumpScale: 0.04,
+    color: 0x4b5a3d,
+    roughness: 0.8,
+    metalness: 0.25,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x292c31, roughness: 0.72, metalness: 0.65 });
+  const sandMat = new THREE.MeshStandardMaterial({ color: 0x9c8b6d, roughness: 0.95 });
+
+  // Cracked concrete apron pad
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(22, 0.14, 22), concMat);
+  pad.position.y = 0.05;
+  pad.receiveShadow = true;
+  group.add(pad);
+
+  // Leading cracked asphalt road connecting base entrance back toward the railway corridor!
+  const roadMat = new THREE.MeshStandardMaterial({
+    map: textures.asphaltRoad,
+    roughness: 0.94,
+  });
+  const accessRoad = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 34), roadMat);
+  accessRoad.rotation.x = -Math.PI / 2;
+  accessRoad.rotation.z = Math.PI / 2;
+  accessRoad.position.set(27.5, 0.03, 0);
+  accessRoad.receiveShadow = true;
+  group.add(accessRoad);
+
+  // Painted Helipad 'H' markings inside yard
+  const padRing = new THREE.Mesh(
+    new THREE.RingGeometry(2.6, 3.0, 20),
+    new THREE.MeshBasicMaterial({ color: 0xeab308, side: THREE.DoubleSide }),
+  );
+  padRing.rotation.x = -Math.PI / 2;
+  padRing.position.set(4.5, 0.13, -1.2);
+  group.add(padRing);
+  const hMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const hL = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 2.8), hMat);
+  hL.rotation.x = -Math.PI / 2;
+  hL.position.set(3.55, 0.135, -1.2);
+  const hR = hL.clone();
+  hR.position.x = 5.45;
+  const hBar = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.45), hMat);
+  hBar.rotation.x = -Math.PI / 2;
+  hBar.position.set(4.5, 0.135, -1.2);
+  group.add(hL, hR, hBar);
+
+  // Compound perimeter walls with open entry gap facing the tracks (+X or -X handled by rotation)
+  [
+    { x: 0, z: -10.5, w: 21, d: 0.9 },
+    { x: 0, z: 10.5, w: 21, d: 0.9 },
+    { x: -10.5, z: 0, w: 0.9, d: 21 },
+    { x: 10.5, z: -6.5, w: 0.9, d: 8 },
+    { x: 10.5, z: 6.5, w: 0.9, d: 8 },
+  ].forEach((w) => {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(w.w, 2.2, w.d), sandMat);
+    wall.position.set(w.x, 1.1, w.z);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    group.add(wall);
+  });
+
+  // Coiled barbed-wire topping along perimeter
+  const wireMat = new THREE.MeshStandardMaterial({ color: 0x33373d, roughness: 0.5, metalness: 0.85 });
+  for (let i = -8; i <= 8; i += 2.6) {
+    const coilN = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 4, 8), wireMat);
+    coilN.position.set(i, 2.45, -10.5);
+    const coilS = coilN.clone();
+    coilS.position.z = 10.5;
+    group.add(coilN, coilS);
+  }
+
+  // Concrete dragon's-teeth tank traps flanking the base gate
+  [-4.2, -2.9, 2.9, 4.2].forEach((dz) => {
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.35, 4), concMat);
+    tooth.position.set(12.4, 0.65, dz);
+    tooth.rotation.y = Math.PI / 4;
+    tooth.castShadow = true;
+    group.add(tooth);
+  });
+
+  // Main reinforced command bunker
+  const bunker = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.6, 8.6), oliveMat);
+  bunker.position.set(-4.2, 1.8, -3.5);
+  bunker.castShadow = true;
+  bunker.receiveShadow = true;
+  group.add(bunker);
+
+  // Glowing amber slit windows on bunker front
+  const slitMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+  [-1.8, 0.4].forEach((sz) => {
+    const slit = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 1.4), slitMat);
+    slit.position.set(-0.58, 2.55, -3.5 + sz);
+    group.add(slit);
+  });
+
+  // Radar mast & ANIMATED spinning dish mount on bunker roof
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 4.2, 6), darkMat);
+  mast.position.set(-5.2, 5.4, -4.5);
+  group.add(mast);
+  const radarDish = new THREE.Group();
+  radarDish.position.set(-5.2, 7.2, -4.5);
+  const dish = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.05, 0.22), darkMat);
+  radarDish.add(dish);
+  const feed = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.85), slitMat);
+  feed.position.set(0, 0, 0.48);
+  radarDish.add(feed);
+  group.add(radarDish);
+
+  // Supply hangar tent
+  const tent = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 3.3, 7.2, 6, 1, false, 0, Math.PI), oliveMat);
+  tent.rotation.z = Math.PI / 2;
+  tent.rotation.y = Math.PI / 2;
+  tent.position.set(-3.2, 0.12, 5.2);
+  tent.castShadow = true;
+  group.add(tent);
+
+  // Fuel drum clusters & sandbagged sentry nest
+  const drumMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.65, metalness: 0.45 });
+  for (let i = 0; i < 4; i++) {
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 1.1, 8), drumMat);
+    drum.position.set(4.5 + (i % 2) * 0.9, 0.6, -5.5 + Math.floor(i / 2) * 0.9);
+    drum.castShadow = true;
+    group.add(drum);
+  }
+
+  // Watchtower turret facing entry
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.8, 2.6), concMat);
+  tower.position.set(5.5, 1.9, 4.8);
+  tower.castShadow = true;
+  group.add(tower);
+
+  const turretHead = new THREE.Group();
+  turretHead.position.set(5.5, 4.1, 4.8);
+  const gunBox = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.85, 1.5), darkMat);
+  gunBox.castShadow = true;
+  turretHead.add(gunBox);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.2, 8), darkMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0, 1.4);
+  turretHead.add(barrel);
+  group.add(turretHead);
+
+  // Red military beacon strobe
+  const strobe = new THREE.Mesh(
+    new THREE.SphereGeometry(0.32, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xef4444 }),
+  );
+  strobe.position.set(-5.2, 8.0, -4.5);
+  group.add(strobe);
+
+  return { group, turretHead, radarDish };
+}
+
+export function buildServiceStopMesh(
+  kind: 'water_tower' | 'fuel_crane' | 'maintenance_pit',
+  textures: ProceduralTextureSet,
+): THREE.Group {
+  const group = new THREE.Group();
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.72, metalness: 0.6 });
+  const woodMat = new THREE.MeshStandardMaterial({ map: textures.woodDeck, color: 0x8b6239, roughness: 0.9 });
+  const concMat = new THREE.MeshStandardMaterial({ color: 0x64605a, roughness: 0.94 });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.62, metalness: 0.25 });
+
+  // Ground pad alongside the main track (-X side faces tracks at +X)
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, 10.5), concMat);
+  pad.position.set(0, 0.05, 0);
+  pad.receiveShadow = true;
+  group.add(pad);
+
+  if (kind === 'water_tower') {
+    // Classic railway timber trestle & banded cedar water tank
+    for (const lx of [-1.2, 1.2]) {
+      for (const lz of [-1.2, 1.2]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.2, 0.28), woodMat);
+        leg.position.set(lx, 2.1, lz);
+        leg.castShadow = true;
+        group.add(leg);
+      }
+    }
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.26, 3.4), woodMat);
+    deck.position.set(0, 4.2, 0);
+    deck.castShadow = true;
+    group.add(deck);
+
+    const tankMat = new THREE.MeshStandardMaterial({ map: textures.woodDeck, color: 0x6b7280, roughness: 0.85 });
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 3.2, 14), tankMat);
+    tank.position.set(0, 5.9, 0);
+    tank.castShadow = true;
+    group.add(tank);
+
+    // Steel tension bands
+    for (const by of [4.8, 5.6, 6.4, 7.1]) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(1.77, 0.05, 6, 18), steelMat);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = by;
+      group.add(band);
+    }
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.15, 1.35, 14), steelMat);
+    roof.position.set(0, 8.15, 0);
+    roof.castShadow = true;
+    group.add(roof);
+
+    // Swinging water spout facing track (+X)
+    const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 3.2, 8), steelMat);
+    spout.rotation.z = -Math.PI / 2.35;
+    spout.position.set(2.35, 4.2, 0);
+    spout.castShadow = true;
+    group.add(spout);
+
+    // Blue water service beacon lamp
+    const beacon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+    );
+    beacon.position.set(1.8, 8.6, 0);
+    group.add(beacon);
+  } else if (kind === 'fuel_crane') {
+    // Coaling gantry / fuel stand & diesel tank
+    const tank = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.25, 1.25, 4.8, 12),
+      new THREE.MeshStandardMaterial({ color: 0x3b4252, roughness: 0.65, metalness: 0.5 }),
+    );
+    tank.rotation.x = Math.PI / 2;
+    tank.position.set(-0.6, 2.0, 0);
+    tank.castShadow = true;
+    group.add(tank);
+
+    for (const lz of [-1.6, 1.6]) {
+      const cradle = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.1, 0.35), steelMat);
+      cradle.position.set(-0.6, 0.58, lz);
+      group.add(cradle);
+    }
+
+    const hazard = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.28, 5.0), yellowMat);
+    hazard.position.set(-0.6, 2.0, 0);
+    group.add(hazard);
+
+    // Overhead swing boom / chute facing track (+X)
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 4.6, 8), steelMat);
+    post.position.set(1.3, 2.3, 0);
+    post.castShadow = true;
+    group.add(post);
+
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.26, 0.34), yellowMat);
+    arm.position.set(2.5, 4.2, 0);
+    arm.castShadow = true;
+    group.add(arm);
+
+    const hose = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 2.0, 8), steelMat);
+    hose.position.set(3.6, 3.2, 0);
+    group.add(hose);
+
+    const beacon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xf59e0b }),
+    );
+    beacon.position.set(1.3, 4.85, 0);
+    group.add(beacon);
+  } else {
+    // Trackside Maintenance & Inspection Pit gantry
+    const shed = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.6, 5.4), steelMat);
+    shed.position.set(-0.9, 1.35, 0);
+    shed.castShadow = true;
+    shed.receiveShadow = true;
+    group.add(shed);
+
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.18, 6.0), yellowMat);
+    awning.position.set(1.2, 2.7, 0);
+    awning.rotation.z = -0.18;
+    awning.castShadow = true;
+    group.add(awning);
+
+    // Toolboxes & spare wheelset
+    const spareWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.18, 12), steelMat);
+    spareWheel.rotation.z = Math.PI / 2;
+    spareWheel.position.set(1.35, 0.62, -1.6);
+    spareWheel.castShadow = true;
+    group.add(spareWheel);
+
+    const spareAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.2, 8), steelMat);
+    spareAxle.rotation.z = Math.PI / 2;
+    spareAxle.position.set(1.35, 0.62, -1.6);
+    group.add(spareAxle);
+
+    const oilDrum = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.36, 1.05, 10),
+      new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.65, metalness: 0.35 }),
+    );
+    oilDrum.position.set(1.4, 0.58, 1.7);
+    oilDrum.castShadow = true;
+    group.add(oilDrum);
+
+    const beacon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0x22c55e }),
+    );
+    beacon.position.set(0.5, 3.05, 0);
+    group.add(beacon);
+  }
+
+  // Painted yellow/black stop stripe beside track
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 9.8), yellowMat);
+  stripe.position.set(2.55, 0.12, 0);
+  group.add(stripe);
+
+  return group;
+}
+
+export function buildTrackSwitchMesh(): THREE.Group {
+  const group = new THREE.Group();
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x52525b, roughness: 0.5, metalness: 0.78 });
+  const tieMat = new THREE.MeshStandardMaterial({ color: 0x3b2c1e, roughness: 0.95 });
+
+  // Diverging spur rails curving cleanly out from the main line (+X toward parallel siding)
+  for (let i = 0; i < 6; i++) {
+    const t = i / 5;
+    const xOff = t * 6.7;
+    const zOff = (i - 2.5) * 2.5;
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.08, 0.28), tieMat);
+    tie.position.set(xOff * 0.85, 0.04, zOff);
+    tie.rotation.y = -0.34;
+    group.add(tie);
+  }
+  for (const gaugeOff of [-0.72, 0.72]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 15.2), railMat);
+    rail.position.set(3.35 + gaugeOff, 0.09, 0);
+    rail.rotation.y = -0.45;
+    group.add(rail);
+  }
+
+  // Mechanical switch stand with target vane
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.95, 0.45), railMat);
+  stand.position.set(-2.35, 0.48, -2.5);
+  stand.castShadow = true;
+  group.add(stand);
+
+  const vane = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.42, 0.06),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e }),
+  );
+  vane.name = 'switchVane';
+  vane.position.set(-2.35, 1.32, -2.5);
+  group.add(vane);
+
+  return group;
+}
+
+
 

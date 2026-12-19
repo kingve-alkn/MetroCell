@@ -1,5 +1,27 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "MetroCell";
+  src: url("/fonts/MetroCell.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "MetroCell";
+  src: url("/fonts/MetroCellBold.ttf") format("truetype");
+  font-weight: 600 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: "MetroCell", ui-monospace, monospace;
+  --font-mono: "MetroCell", ui-monospace, monospace;
+  --font-display: "MetroCell", ui-monospace, monospace;
+}
+
 @layer base {
   html,
   body,
@@ -10,11 +32,34 @@
     padding: 0;
     overflow: hidden;
     background-color: #0d0f11;
-    font-family: "Rajdhani", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-family: "MetroCell", ui-monospace, monospace;
+    -webkit-font-smoothing: none;
+    -moz-osx-font-smoothing: grayscale;
+    font-smooth: never;
+    letter-spacing: 0.02em;
+  }
+
+  button,
+  input,
+  select,
+  textarea,
+  code,
+  kbd,
+  pre,
+  span,
+  div,
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  label,
+  svg text {
+    font-family: "MetroCell", ui-monospace, monospace;
   }
 
   .font-mono-num {
-    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    font-family: "MetroCell", ui-monospace, monospace;
     font-variant-numeric: tabular-nums;
   }
 

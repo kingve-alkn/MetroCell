@@ -1,6 +1,6 @@
 {
-  "name": "BesiRail: Survival Kereta Apokalips",
-  "description": "Game survival 3D isometrik di atas kereta apokalips dengan sistem bangun markas, evolusi lokomotif Uap ke Diesel dan Elektrik, kru NPC AI, pertahanan gerombolan, serta perjumpaan kereta pedagang dan bandit.",
+  "name": "MetroCell",
+  "description": "3D isometric post-apocalyptic train survival game with locomotive evolution, modular car building, off-track vehicles with hydraulic ramps, railway crane salvage, weight/grade physics, trackside service stops, and AI crew.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

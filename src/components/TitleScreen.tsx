@@ -1,18 +1,21 @@
 import React from 'react';
 import { ERA_SPECS } from '../game/data';
 import { SaveSlotId } from '../game/saveSystem';
-import { SaveSlotSummary } from '../game/types';
-import { Play, RotateCcw, FolderOpen, Volume2, VolumeX } from 'lucide-react';
+import { ControlMode, SaveSlotSummary } from '../game/types';
+import { Play, RotateCcw, FolderOpen, Volume2, VolumeX, Monitor, Smartphone } from 'lucide-react';
 
 interface TitleScreenProps {
   hasLatestSave: boolean;
   latestSummary: SaveSlotSummary | null;
   slots: SaveSlotSummary[];
   muted: boolean;
+  controlMode: ControlMode;
+  onChangeControlMode: (mode: ControlMode) => void;
   onStartNew: () => void;
   onContinueLatest: () => void;
   onLoadSlot: (slotId: SaveSlotId) => void;
   onToggleMute: () => void;
+  onUnlockSandbox: () => void;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
@@ -20,12 +23,38 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   latestSummary,
   slots,
   muted,
+  controlMode,
+  onChangeControlMode,
   onStartNew,
   onContinueLatest,
   onLoadSlot,
   onToggleMute,
+  onUnlockSandbox,
 }) => {
   const [showSlots, setShowSlots] = React.useState(false);
+  const tapCountRef = React.useRef(0);
+  const tapTimerRef = React.useRef<number | null>(null);
+
+  const handleLogoTap = React.useCallback(() => {
+    tapCountRef.current += 1;
+    if (tapTimerRef.current !== null) {
+      window.clearTimeout(tapTimerRef.current);
+    }
+    if (tapCountRef.current >= 5) {
+      tapCountRef.current = 0;
+      onUnlockSandbox();
+      return;
+    }
+    tapTimerRef.current = window.setTimeout(() => {
+      tapCountRef.current = 0;
+    }, 3000);
+  }, [onUnlockSandbox]);
+
+  React.useEffect(() => {
+    return () => {
+      if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
+    };
+  }, []);
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -56,7 +85,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       <div className="max-w-lg my-auto pointer-events-auto">
         <svg
           viewBox="0 0 430 82"
-          className="w-full max-w-[400px] h-auto mb-6 drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]"
+          onClick={handleLogoTap}
+          className="w-full max-w-[400px] h-auto mb-6 drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)] select-none"
           aria-label="MetroCell"
         >
           <defs>
@@ -69,18 +99,60 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <rect x="2" y="8" width="44" height="4" fill="#d97706" />
           <rect x="2" y="16" width="26" height="2" fill="#78716c" />
           <text
-            x="2"
+            x="6"
             y="64"
-            fill="url(#ironGrad)"
-            fontFamily="Rajdhani, sans-serif"
+            fill="#2b1206"
+            fontFamily="MetroCell, monospace"
             fontWeight="700"
-            fontSize="64"
-            letterSpacing="4"
+            fontSize="54"
+            letterSpacing="3"
           >
             METROCELL
           </text>
-          <rect x="2" y="74" width="335" height="2" fill="#f59e0b" fillOpacity="0.45" />
+          <text
+            x="2"
+            y="60"
+            fill="url(#ironGrad)"
+            fontFamily="MetroCell, monospace"
+            fontWeight="700"
+            fontSize="54"
+            letterSpacing="3"
+          >
+            METROCELL
+          </text>
+          <rect x="2" y="74" width="362" height="2" fill="#f59e0b" fillOpacity="0.55" />
         </svg>
+
+        {/* Control Mode Choice Menu: PC vs Mobile */}
+        <div className="mb-4 flex items-center gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mr-1">
+            Controls
+          </span>
+          <button
+            type="button"
+            onClick={() => onChangeControlMode('pc')}
+            className={`touch-manipulation flex items-center gap-1.5 px-3 py-1.5 rounded border text-xs font-bold transition-colors cursor-pointer ${
+              controlMode === 'pc'
+                ? 'bg-amber-600/25 border-amber-500 text-amber-300'
+                : 'bg-[#15181c]/90 border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200'
+            }`}
+          >
+            <Monitor className="w-3.5 h-3.5" />
+            <span>PC</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeControlMode('mobile')}
+            className={`touch-manipulation flex items-center gap-1.5 px-3 py-1.5 rounded border text-xs font-bold transition-colors cursor-pointer ${
+              controlMode === 'mobile'
+                ? 'bg-amber-600/25 border-amber-500 text-amber-300'
+                : 'bg-[#15181c]/90 border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200'
+            }`}
+          >
+            <Smartphone className="w-3.5 h-3.5" />
+            <span>Mobile / Touch</span>
+          </button>
+        </div>
 
         <div className="flex flex-col sm:flex-row flex-wrap gap-3">
           {hasLatestSave && latestSummary && (
@@ -128,7 +200,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 className="flex items-center justify-between px-3 py-2 rounded bg-[#1c2026] border border-zinc-800 text-xs"
               >
                 <div>
-                  <div className="font-semibold text-zinc-200">{s.label}</div>
+                  <div className="font-semibold text-zinc-200 flex items-center gap-1.5">
+                    <span>{s.label}</span>
+                    {s.sandboxMode && (
+                      <span className="px-1 py-0.5 rounded bg-amber-950 border border-amber-500/80 text-[9px] font-bold uppercase text-amber-300">
+                        Creative
+                      </span>
+                    )}
+                  </div>
                   {s.exists ? (
                     <div className="text-zinc-400 font-mono-num">
                       Day {s.day} · {s.distanceKm?.toFixed(1)} km ·{' '}
@@ -154,8 +233,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       {/* Bottom single flat control-hint line */}
       <div className="text-xs text-zinc-400 font-mono-num tracking-wide">
-        WASD Move · Shift Sprint · Left Click / Space Attack · E Interact &amp; Loot · B Build · I
-        Bag &amp; Craft · R/F Throttle · Q Orbit Cam · Esc Pause
+        {controlMode === 'mobile'
+          ? 'Touch Mode: Left Stick Move (push full to sprint) · Right Stick Aim · FIRE Button Shoot · Tap Dock to Build / Throttle / Bag'
+          : 'WASD Move · Shift Sprint · Left Click / Space Attack · E Interact & Loot · B Build · I Bag & Craft · R/F Throttle · Q Orbit Cam · Esc Pause'}
       </div>
     </div>
   );

@@ -14,6 +14,7 @@ import {
   ActiveModal,
   BuildTool,
   BuildingType,
+  ControlMode,
   GameHudSnapshot,
   ItemId,
   ThrottleLevel,
@@ -21,6 +22,7 @@ import {
 import {
   AlertTriangle,
   Backpack,
+  Binoculars,
   Castle,
   Check,
   ChevronDown,
@@ -39,6 +41,7 @@ import {
   Move,
   Pause,
   Shield,
+  Sparkles,
   Target,
   Thermometer,
   TrainFront,
@@ -55,6 +58,7 @@ interface GameHUDProps {
   hud: GameHudSnapshot;
   activeModal: ActiveModal;
   cabOpen: boolean;
+  controlMode: ControlMode;
   onToggleCab: () => void;
   onOpenModal: (modal: ActiveModal) => void;
   onSetThrottle: (level: ThrottleLevel) => void;
@@ -71,8 +75,18 @@ interface GameHUDProps {
   onToggleBuildMode: (active: boolean, type?: BuildingType, tool?: BuildTool) => void;
   onSetBuildTool: (tool: BuildTool) => void;
   onToggleHowitzer: () => void;
+  onToggleHowitzerShellMode: () => void;
   onToggleMute: () => void;
   onToggleTutorial: (dismissed: boolean) => void;
+  onToggleBirdsEye: () => void;
+  onRepairBreakdown: () => void;
+  onToggleRamp: () => void;
+  onSwapCivVehicle: (carIndex: number) => void;
+  onExitVehicle: () => void;
+  onRepairVehicle: () => void;
+  onSalvageDerelict: () => void;
+  sandboxOpen?: boolean;
+  onToggleSandboxPanel?: () => void;
 }
 
 const WEAPON_SLOTS: Array<{ id: ItemId; keyLabel: string }> = [
@@ -100,6 +114,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   hud,
   activeModal,
   cabOpen,
+  controlMode,
   onToggleCab,
   onOpenModal,
   onSetThrottle,
@@ -116,11 +131,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onToggleBuildMode,
   onSetBuildTool,
   onToggleHowitzer,
+  onToggleHowitzerShellMode,
   onToggleMute,
   onToggleTutorial,
+  onToggleBirdsEye,
+  onRepairBreakdown,
+  onToggleRamp,
+  onSwapCivVehicle,
+  onExitVehicle,
+  onRepairVehicle,
+  onSalvageDerelict,
+  sandboxOpen,
+  onToggleSandboxPanel,
 }) => {
   const [dockCollapsed, setDockCollapsed] = React.useState(false);
   const [goalsExpanded, setGoalsExpanded] = React.useState(false);
+  const isMobile = controlMode === 'mobile';
 
   const eraSpec = ERA_SPECS[hud.era];
   const fuelPct = Math.min(100, Math.round((hud.fuel / Math.max(1, hud.maxFuel)) * 100));
@@ -150,13 +176,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           className="fixed inset-0 z-20 pointer-events-none hunger-perimeter-pulse"
         />
       )}
-      <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-3 md:p-4">
+      <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2 sm:p-3 md:p-4">
         {/* TOP PERIMETER CLUSTER */}
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-2 sm:gap-3">
           {/* Top-Left: Survivor Vitals, Train Core & Optional Beginner Guide */}
-          <div className="pointer-events-auto flex flex-col gap-2 max-w-[300px]">
+          <div className="pointer-events-auto flex flex-col gap-1.5 sm:gap-2 max-w-[192px] sm:max-w-[300px]">
             {/* Survivor Bars */}
-            <div className="bg-[#14171c]/95 border border-zinc-700/90 rounded px-3 py-2 shadow-lg">
+            <div className="bg-[#14171c]/95 border border-zinc-700/90 rounded px-2 sm:px-3 py-1.5 sm:py-2 shadow-lg">
               <div className="flex items-center justify-between gap-4 mb-1.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-100">
                   <Heart className="w-3.5 h-3.5 text-red-500" />
@@ -239,9 +265,23 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <TrainFront className="w-3.5 h-3.5" style={{ color: eraSpec.accentColor }} />
                   <span className="text-xs font-bold text-zinc-100">{eraSpec.name}</span>
                 </div>
-                <span className="text-xs font-mono-num font-bold text-amber-400">
-                  {hud.speedKmh} km/h
-                </span>
+                <div className="flex items-center gap-1.5 font-mono-num text-xs">
+                  <span
+                    className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${
+                      hud.breakdown
+                        ? 'bg-red-950/90 border-red-500 text-red-200'
+                        : hud.engineCondition < 45
+                          ? 'bg-red-950/70 border-red-700 text-red-300'
+                          : hud.engineCondition < 75
+                            ? 'bg-amber-950/70 border-amber-700 text-amber-300'
+                            : 'bg-emerald-950/60 border-emerald-800 text-emerald-300'
+                    }`}
+                    title={`Engine condition · Age: ${hud.engineAgeKm.toFixed(1)} km`}
+                  >
+                    {Math.round(hud.engineCondition)}%
+                  </span>
+                  <span className="font-bold text-amber-400">{hud.speedKmh} km/h</span>
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <div className="flex-1">
@@ -318,8 +358,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               )}
             </div>
 
-            {/* Compact Beginner Quick-Start Guide */}
-            {!hud.tutorialDismissed && (
+            {/* Compact Beginner Quick-Start Guide (hidden on mobile during aim/creative to keep thumbs clear) */}
+            {!hud.tutorialDismissed && !(isMobile && (hud.howitzer.aiming || sandboxOpen)) && (
               <div className="bg-[#14171c]/95 border border-amber-600/70 rounded px-3 py-2 shadow-lg text-[11px]">
                 <div className="flex items-center justify-between gap-2 mb-1.5 pb-1 border-b border-zinc-800">
                   <span className="font-bold uppercase tracking-wider text-amber-400">
@@ -334,24 +374,44 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   </button>
                 </div>
                 <ul className="space-y-1 text-zinc-300 leading-snug">
-                  <li>
-                    <span className="font-mono-num text-amber-300 font-bold">WASD</span> Move ·{' '}
-                    <span className="font-mono-num text-amber-300 font-bold">Q</span> Orbit Camera
-                  </li>
-                  <li>
-                    <span className="font-mono-num text-amber-300 font-bold">Click / Space</span>{' '}
-                    Attack · <span className="font-mono-num text-amber-300 font-bold">E</span> Loot /
-                    Crops / Rest
-                  </li>
-                  <li>
-                    <span className="font-mono-num text-amber-300 font-bold">B</span> Build Defenses ·{' '}
-                    <span className="font-mono-num text-amber-300 font-bold">K</span> Driver Cab
-                  </li>
-                  <li>
-                    <span className="font-mono-num text-amber-300 font-bold">M</span> Rail Map ·{' '}
-                    <span className="font-mono-num text-amber-300 font-bold">L</span> Flashlight ·{' '}
-                    <span className="font-mono-num text-amber-300 font-bold">F</span> Brake
-                  </li>
+                  {isMobile ? (
+                    <>
+                      <li>
+                        <span className="font-mono-num text-amber-300 font-bold">Left Stick</span>{' '}
+                        Move (full push = Sprint)
+                      </li>
+                      <li>
+                        <span className="font-mono-num text-amber-300 font-bold">Right Stick</span>{' '}
+                        Aim · <span className="font-mono-num text-amber-300 font-bold">FIRE</span>{' '}
+                        Shoot
+                      </li>
+                      <li>
+                        Tap <span className="font-mono-num text-amber-300 font-bold">Action</span>{' '}
+                        to loot / harvest / rest
+                      </li>
+                    </>
+                  ) : (
+                    <>
+                      <li>
+                        <span className="font-mono-num text-amber-300 font-bold">WASD</span> Move ·{' '}
+                        <span className="font-mono-num text-amber-300 font-bold">Q</span> Orbit Camera
+                      </li>
+                      <li>
+                        <span className="font-mono-num text-amber-300 font-bold">Click / Space</span>{' '}
+                        Attack · <span className="font-mono-num text-amber-300 font-bold">E</span> Loot /
+                        Crops / Rest
+                      </li>
+                      <li>
+                        <span className="font-mono-num text-amber-300 font-bold">B</span> Build Defenses ·{' '}
+                        <span className="font-mono-num text-amber-300 font-bold">K</span> Driver Cab
+                      </li>
+                      <li>
+                        <span className="font-mono-num text-amber-300 font-bold">M</span> Rail Map ·{' '}
+                        <span className="font-mono-num text-amber-300 font-bold">L</span> Flashlight ·{' '}
+                        <span className="font-mono-num text-amber-300 font-bold">F</span> Brake
+                      </li>
+                    </>
+                  )}
                 </ul>
                 <button
                   onClick={() => onToggleTutorial(true)}
@@ -363,8 +423,173 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             )}
           </div>
 
-          {/* Top-Center: Notifications, Obstacle Alert, Station Fort & Parallel Encounter Alert */}
-          <div className="flex flex-col items-center gap-2 max-w-md">
+          {/* Top-Center: Track Threat Radar, Passage Badge, Notifications, Station Fort & Alerts */}
+          <div className="flex flex-col items-center gap-1.5 max-w-md w-full px-1">
+            {/* Compact Diegetic Track Threat Radar Strip */}
+            <div className="relative w-full max-w-[270px] h-5 rounded bg-[#101318]/90 border border-zinc-700/80 overflow-hidden shadow">
+              <div className="absolute inset-x-2 top-1/2 -translate-y-1/2 h-[1px] bg-zinc-700" />
+              {/* Your consist bar centered slightly left of center for forward lookahead */}
+              <div
+                className="absolute top-1/2 -translate-y-1/2 h-2 rounded-sm bg-amber-500/85 border border-amber-300"
+                style={{ left: '42%', width: `${Math.min(18, Math.max(6, hud.carCount * 2))}%` }}
+                title="Your Train"
+              />
+              {hud.radarBlips.map((blip, i) => {
+                // Map -90..+90m Z offset -> 4%..96% horizontally (forward = right)
+                const pct = Math.max(4, Math.min(96, 50 + (blip.zOffset / 95) * 46));
+                const colorClass =
+                  blip.kind === 'dreadnought'
+                    ? 'w-2.5 h-2.5 bg-red-400 border border-white'
+                    : blip.kind === 'bandit_train'
+                      ? 'w-2 h-2 bg-red-500'
+                      : blip.kind === 'fort'
+                        ? 'w-2 h-2 bg-orange-400'
+                        : blip.kind === 'market_train'
+                          ? 'w-2 h-2 bg-emerald-400'
+                          : blip.kind === 'station'
+                            ? 'w-2 h-2 bg-sky-400'
+                            : blip.kind === 'service_stop'
+                              ? 'w-2 h-2 bg-cyan-300'
+                              : blip.kind === 'event'
+                                ? 'w-2 h-2 bg-amber-300'
+                                : 'w-1.5 h-1.5 bg-red-500/90';
+                return (
+                  <span
+                    key={i}
+                    className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-sm ${colorClass}`}
+                    style={{ left: `${pct}%` }}
+                  />
+                );
+              })}
+              <span className="absolute left-1 top-1/2 -translate-y-1/2 text-[8px] font-mono-num text-zinc-500">
+                R
+              </span>
+              <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[8px] font-mono-num text-zinc-500">
+                FWD
+              </span>
+            </div>
+
+            {(hud.inTunnel || hud.onBridge) && (
+              <div className="px-2.5 py-0.5 rounded bg-[#14181e]/95 border border-amber-500/70 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                {hud.inTunnel ? 'Inside Rail Tunnel' : 'Trestle Bridge'}
+              </div>
+            )}
+
+            {hud.trainCompass?.visible && (
+              <div className="pointer-events-none flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#101318]/92 border border-amber-500/80 text-[11px] font-mono-num font-bold text-amber-300 shadow">
+                <span
+                  className="inline-block text-amber-400 leading-none"
+                  style={{ transform: `rotate(${Math.round(hud.trainCompass.angleDeg)}deg)` }}
+                >
+                  ▲
+                </span>
+                <span>TRAIN {hud.trainCompass.distanceM}m</span>
+              </div>
+            )}
+
+            {hud.craneRecovery?.active && (
+              <div className="pointer-events-auto w-full max-w-[300px] px-3 py-1.5 rounded bg-[#1e1a0e]/95 border border-amber-400 shadow-lg text-xs">
+                <div className="flex items-center justify-between gap-2 text-amber-200 font-bold">
+                  <span className="truncate">{hud.craneRecovery.label}</span>
+                  <span className="font-mono-num text-amber-300 shrink-0">
+                    {hud.craneRecovery.progressPct}%
+                  </span>
+                </div>
+                <div className="h-1.5 bg-zinc-900 rounded-sm overflow-hidden mt-1 border border-amber-900/70">
+                  <div
+                    className="h-full bg-amber-400 transition-all duration-150"
+                    style={{ width: `${hud.craneRecovery.progressPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {hud.upgradeProgress && (
+              <div className="pointer-events-auto w-full max-w-[300px] px-3 py-1.5 rounded bg-[#1d1810]/95 border border-amber-500/90 shadow-lg text-xs">
+                <div className="flex items-center justify-between gap-2 text-amber-200 font-bold">
+                  <span className="flex items-center gap-1.5 truncate">
+                    <Wrench className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span className="truncate">
+                      Refit → {ERA_SPECS[hud.upgradeProgress.targetEra].name}
+                    </span>
+                  </span>
+                  <span className="font-mono-num text-amber-300 shrink-0">
+                    {Math.max(
+                      0,
+                      Math.ceil(hud.upgradeProgress.totalSec - hud.upgradeProgress.elapsedSec),
+                    )}
+                    s
+                  </span>
+                </div>
+                <div className="h-1.5 bg-zinc-900 rounded-sm overflow-hidden mt-1 border border-amber-900/60">
+                  <div
+                    className="h-full bg-amber-400 transition-all duration-150"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          (hud.upgradeProgress.elapsedSec /
+                            Math.max(1, hud.upgradeProgress.totalSec)) *
+                            100,
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {hud.breakdown && (() => {
+              const bd = hud.breakdown;
+              const pct = Math.min(
+                100,
+                Math.round((bd.repairProgress / Math.max(1, bd.requiredSec)) * 100),
+              );
+              const labelMap: Record<typeof bd.kind, string> = {
+                boiler_leak: 'Boiler Steam Leak',
+                fuel_injector: 'Clogged Fuel Injector',
+                axle_seize: 'Seized Drive Axle',
+                cooling_failure: 'Cooling Failure',
+              };
+              return (
+                <div className="pointer-events-auto flex items-center gap-2.5 w-full max-w-[330px] px-3 py-1.5 rounded bg-[#2b1012]/95 border border-red-500 shadow-lg text-xs">
+                  <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2 text-red-100 font-bold">
+                      <span className="truncate">{labelMap[bd.kind]}</span>
+                      <span className="font-mono-num text-red-300 shrink-0">{pct}%</span>
+                    </div>
+                    <div className="h-1.5 bg-red-950 rounded-sm overflow-hidden mt-1 border border-red-800/70">
+                      <div
+                        className="h-full bg-red-400 transition-all duration-150"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                  <button
+                    onClick={onRepairBreakdown}
+                    className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-bold text-[11px] shrink-0 cursor-pointer"
+                  >
+                    Repair
+                  </button>
+                </div>
+              );
+            })()}
+
+            {hud.tracksideEventAlert && (
+              <div className="pointer-events-auto flex items-center gap-2.5 px-3.5 py-1.5 rounded border bg-[#112027]/95 border-amber-400 text-amber-100 shadow-lg text-xs">
+                <span className="font-bold uppercase tracking-wider font-mono-num">
+                  Flare: {hud.tracksideEventAlert.label} ({hud.tracksideEventAlert.distanceM}m)
+                </span>
+                <button
+                  onClick={onToggleBrake}
+                  className="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-[11px] cursor-pointer"
+                >
+                  Stop
+                </button>
+              </div>
+            )}
+
             {hud.obstacleAlert && (
               <div className="pointer-events-auto flex items-center gap-3 px-4 py-2 rounded border bg-[#2c1114]/95 border-red-500 text-red-100 shadow-lg">
                 <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
@@ -444,7 +669,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         ? hud.encounter.banditCrashing
                           ? 'Raider Train Derailing!'
                           : 'Raider Train Destroyed!'
-                        : 'RAIDER TRAIN ATTACK!'}
+                        : hud.encounter.isDreadnought
+                          ? 'BOSS: ARMORED DREADNOUGHT!'
+                          : 'RAIDER TRAIN ATTACK!'}
                   </div>
                   <div className="text-[11px] opacity-85 font-mono-num">
                     {hud.encounter.type === 'market'
@@ -559,6 +786,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <MapIcon className="w-4 h-4" />
               </button>
               <button
+                onClick={onToggleBirdsEye}
+                className={`p-2 rounded bg-[#14171c]/95 border cursor-pointer ${
+                  hud.birdsEyeView
+                    ? 'border-amber-400 text-amber-300 bg-amber-950/60'
+                    : 'border-zinc-700 text-zinc-300 hover:border-amber-500 hover:text-white'
+                }`}
+                title="Bird's-Eye / Binocular View [Z]"
+              >
+                <Binoculars className="w-4 h-4" />
+              </button>
+              <button
                 onClick={onToggleFlashlight}
                 className={`p-2 rounded bg-[#14171c]/95 border cursor-pointer ${
                   hud.player.flashlightOn
@@ -587,6 +825,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               >
                 {hud.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
               </button>
+              {hud.sandboxUnlocked && onToggleSandboxPanel && (
+                <button
+                  type="button"
+                  onClick={onToggleSandboxPanel}
+                  className={`flex items-center gap-1 px-2 py-2 rounded border text-[10px] font-bold uppercase tracking-wider cursor-pointer ${
+                    sandboxOpen || hud.sandboxMode
+                      ? 'bg-amber-600/30 border-amber-400 text-amber-200'
+                      : 'bg-[#14171c]/95 border-amber-700/70 text-amber-400 hover:border-amber-400'
+                  }`}
+                  title="Creative Sandbox Drawer (` / F9)"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Creative</span>
+                </button>
+              )}
               <button
                 onClick={() => onOpenModal('pause')}
                 className="p-2 rounded bg-[#14171c]/95 border border-zinc-700 text-zinc-300 hover:border-amber-500 hover:text-white cursor-pointer"
@@ -673,37 +926,170 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         {/* BOTTOM INTERACTION PROMPT + HOWITZER SIGHT STRIP + DRIVER CAB OR ACTION DOCK */}
         <div className="flex flex-col items-center gap-2">
           {hud.howitzer.aiming && (
-            <div className="pointer-events-auto flex items-center gap-3 px-3.5 py-1.5 rounded bg-[#1c1410]/95 border border-orange-500 text-xs shadow-lg">
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 px-3 py-1.5 rounded bg-[#1c1410]/95 border border-orange-500 text-xs shadow-lg">
               <span className="font-bold text-orange-400 uppercase tracking-wider">
-                150mm Howitzer
+                150mm
               </span>
               <span className="font-mono-num text-zinc-200">
-                Elev {hud.howitzer.elevationDeg}° · Range {hud.howitzer.targetDistM}m
+                {hud.howitzer.elevationDeg}° · {hud.howitzer.targetDistM}m
               </span>
-              <span className="font-mono-num text-amber-300 font-bold">
-                HE Shells: {hud.howitzer.shells}
-              </span>
+              <button
+                onClick={onToggleHowitzerShellMode}
+                className={`px-2 py-0.5 rounded font-bold text-[11px] cursor-pointer border ${
+                  hud.howitzer.shellMode === 'flare'
+                    ? 'bg-amber-200 text-zinc-950 border-amber-300'
+                    : 'bg-orange-950 text-orange-200 border-orange-500/70'
+                }`}
+              >
+                {hud.howitzer.shellMode === 'flare'
+                  ? `FLARE: ${hud.howitzer.flareShells}`
+                  : `HE: ${hud.howitzer.shells}`}
+              </button>
               <span
                 className={`font-mono-num font-bold ${
                   hud.howitzer.ready ? 'text-emerald-400' : 'text-zinc-400'
                 }`}
               >
                 {hud.howitzer.ready
-                  ? 'READY [Click/Space]'
-                  : hud.howitzer.shells <= 0
-                    ? 'NO SHELLS'
-                    : `RELOAD ${hud.howitzer.cooldown}s`}
+                  ? isMobile
+                    ? 'READY'
+                    : 'Click/Space'
+                  : (hud.howitzer.shellMode === 'flare' ? hud.howitzer.flareShells : hud.howitzer.shells) <= 0
+                    ? 'EMPTY'
+                    : `${hud.howitzer.cooldown}s`}
               </span>
               <button
                 onClick={onToggleHowitzer}
                 className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[11px] font-bold cursor-pointer"
               >
-                Exit [G]
+                {isMobile ? 'Exit' : 'Exit [G]'}
               </button>
             </div>
           )}
 
-          {hud.player.nearPrompt && (
+          {hud.activeVehicle && (
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 px-3 py-1.5 rounded bg-[#161c14]/95 border border-lime-500/80 text-xs shadow-lg">
+              <span className="font-bold text-lime-300 uppercase tracking-wider">
+                {hud.activeVehicle.label}
+              </span>
+              <span className="font-mono-num text-zinc-200">
+                {hud.activeVehicle.speedKmh} km/h · HP {hud.activeVehicle.hp}/{hud.activeVehicle.maxHp}
+              </span>
+              <span
+                className={`font-mono-num font-bold text-[11px] ${
+                  hud.activeVehicle.fuel <= hud.activeVehicle.maxFuel * 0.2 ? 'text-red-400' : 'text-amber-300'
+                }`}
+              >
+                FUEL {hud.activeVehicle.fuel.toFixed(0)}/{hud.activeVehicle.maxFuel}
+              </span>
+              {hud.activeVehicle.terrainDrag !== 'CLEAR' && (
+                <span className="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-600 text-sky-300 font-bold text-[10px]">
+                  {hud.activeVehicle.terrainDrag}
+                </span>
+              )}
+              {hud.activeVehicle.damagedMobility && (
+                <span className="px-1.5 py-0.5 rounded bg-red-700/90 text-white font-bold text-[10px]">
+                  {hud.activeVehicle.kind === 'mil_tank' ? 'TRACK DMG' : 'TIRE DMG'}
+                </span>
+              )}
+              {hud.activeVehicle.onRamp && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-500/90 text-zinc-950 font-bold text-[10px]">
+                  ON RAMP
+                </span>
+              )}
+              {hud.activeVehicle.canFire && (
+                <span
+                  className={`font-mono-num font-bold text-[11px] ${
+                    hud.activeVehicle.ammo <= 0
+                      ? 'text-red-400'
+                      : hud.activeVehicle.fireReady
+                        ? 'text-emerald-400'
+                        : 'text-zinc-400'
+                  }`}
+                >
+                  {hud.activeVehicle.ammo <= 0
+                    ? 'NO 75mm'
+                    : hud.activeVehicle.fireReady
+                      ? `75mm RDY (${hud.activeVehicle.ammo}/${hud.activeVehicle.maxAmmo})`
+                      : `LOAD ${hud.activeVehicle.reloadPct}% (${hud.activeVehicle.ammo})`}
+                </span>
+              )}
+              {hud.activeVehicle.hp < hud.activeVehicle.maxHp && (
+                <button
+                  onClick={onRepairVehicle}
+                  className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-zinc-950 text-[11px] font-bold cursor-pointer"
+                  title="Patch armor & tires/tracks (3 Scrap)"
+                >
+                  {isMobile ? 'Repair' : 'Repair [R]'}
+                </button>
+              )}
+              <button
+                onClick={onToggleRamp}
+                className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-amber-300 text-[11px] font-bold cursor-pointer"
+              >
+                {hud.activeVehicle.rampOpen ? 'Raise Ramp' : 'Lower Ramp'}
+              </button>
+              <button
+                onClick={onExitVehicle}
+                className="px-2.5 py-0.5 rounded bg-lime-600 hover:bg-lime-500 text-zinc-950 text-[11px] font-bold cursor-pointer"
+              >
+                {isMobile ? 'Exit / Stow' : 'Exit / Stow [E]'}
+              </button>
+            </div>
+          )}
+
+          {!hud.activeVehicle && hud.serviceStopNearby && (
+            <div className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded bg-[#0f1c24]/95 border border-cyan-500/80 text-xs shadow-lg">
+              <span className="font-bold text-cyan-300">{hud.serviceStopNearby.label}</span>
+              <span className="text-zinc-300 text-[11px]">
+                {hud.serviceStopNearby.used ? 'Reserves depleted' : hud.serviceStopNearby.detail}
+              </span>
+            </div>
+          )}
+
+          {!hud.activeVehicle && hud.rampCarNearby && (
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 px-3 py-1.5 rounded bg-[#181a1f]/95 border border-amber-500/80 text-xs shadow-lg">
+              <span className="font-bold text-amber-300">
+                {hud.rampCarNearby.carType === 'garage_military' ? 'Armor Carrier' : 'Auto Carrier'}
+              </span>
+              <button
+                onClick={onToggleRamp}
+                className="px-2.5 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-[11px] cursor-pointer"
+              >
+                {hud.rampCarNearby.deployed ? 'Raise Ramp' : 'Lower Ramp'}
+              </button>
+              {hud.rampCarNearby.carType === 'garage_civilian' && hud.rampCarNearby.civKind && (
+                <button
+                  onClick={() => onSwapCivVehicle(hud.rampCarNearby!.carIndex)}
+                  className="px-2.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-zinc-200 font-bold text-[11px] cursor-pointer"
+                >
+                  Swap to {hud.rampCarNearby.civKind === 'civ_car' ? 'Scavenger Bike' : '4×4 Car'}
+                </button>
+              )}
+            </div>
+          )}
+
+          {!hud.activeVehicle && hud.derelictCarNearby && (
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 px-3 py-1.5 rounded bg-[#21190e]/95 border border-amber-400 text-xs shadow-lg">
+              <span className="font-bold text-amber-200">
+                Derelict {hud.derelictCarNearby.label}
+              </span>
+              {hud.derelictCarNearby.hasCrane ? (
+                <button
+                  onClick={onSalvageDerelict}
+                  className="px-2.5 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-[11px] cursor-pointer"
+                >
+                  Hoist with Crane
+                </button>
+              ) : (
+                <span className="text-[11px] text-red-300 font-semibold">
+                  Needs Railway Crane Car to Lift
+                </span>
+              )}
+            </div>
+          )}
+
+          {!isMobile && hud.player.nearPrompt && (
             <div className="px-3.5 py-1.5 rounded bg-amber-600 text-zinc-950 font-bold text-xs tracking-wide shadow-lg">
               {hud.player.nearPrompt}
             </div>
@@ -899,9 +1285,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   )}
 
                   {/* Main Compact Action Row */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-nowrap overflow-x-auto sm:flex-wrap sm:overflow-visible items-center justify-between gap-2 pb-0.5 sm:pb-0">
                     {/* Weapons & Quick Supplies */}
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       {WEAPON_SLOTS.map((w) => {
                         const owned = (hud.inventory[w.id] || 0) > 0;
                         const active = hud.player.equippedWeapon === w.id;
@@ -910,7 +1296,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                             key={w.id}
                             disabled={!owned}
                             onClick={() => onEquipWeapon(w.id)}
-                            className={`px-2.5 py-1.5 rounded border text-xs flex items-center gap-1.5 transition-colors ${
+                            className={`touch-manipulation px-2.5 py-1.5 rounded border text-xs flex items-center gap-1.5 transition-colors shrink-0 ${
                               !owned
                                 ? 'bg-[#101216] border-zinc-800 text-zinc-600 cursor-not-allowed'
                                 : active
@@ -918,14 +1304,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                                   : 'bg-[#1b1f26] border-zinc-700 text-zinc-200 hover:border-zinc-500 cursor-pointer'
                             }`}
                           >
-                            <span className="text-[10px] font-mono-num opacity-75">[{w.keyLabel}]</span>
+                            {!isMobile && (
+                              <span className="text-[10px] font-mono-num opacity-75">[{w.keyLabel}]</span>
+                            )}
                             <Crosshair className="w-3.5 h-3.5" />
                             <span className="hidden sm:inline">{ITEM_DEFS[w.id].name.split(' ')[0]}</span>
                           </button>
                         );
                       })}
 
-                      <div className="px-2 py-1 rounded bg-[#1b1f26] border border-zinc-800 text-xs font-mono-num text-amber-300">
+                      <div className="px-2 py-1 rounded bg-[#1b1f26] border border-zinc-800 text-xs font-mono-num text-amber-300 shrink-0">
                         Ammo: {hud.inventory.ammo || 0}
                       </div>
 
@@ -1003,53 +1391,53 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     </div>
 
                     {/* Module Buttons */}
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       {hud.howitzer.hasCar && (
                         <button
                           onClick={onToggleHowitzer}
                           title="Aim 150mm Howitzer (Must be Stopped or Throttle I)"
-                          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-bold cursor-pointer ${
+                          className={`touch-manipulation flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-bold cursor-pointer shrink-0 ${
                             hud.howitzer.aiming
                               ? 'bg-orange-600 border-orange-400 text-zinc-950'
                               : 'bg-[#1b1f26] border-orange-700/80 text-orange-300 hover:border-orange-400'
                           }`}
                         >
                           <Crosshair className="w-3.5 h-3.5" />
-                          <span>150mm [G]</span>
+                          <span>{isMobile ? '150mm' : '150mm [G]'}</span>
                         </button>
                       )}
 
                       <button
                         onClick={() => onToggleBuildMode(!hud.buildMode.active)}
-                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-bold cursor-pointer ${
+                        className={`touch-manipulation flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-bold cursor-pointer shrink-0 ${
                           hud.buildMode.active
                             ? 'bg-amber-600 border-amber-400 text-zinc-950'
                             : 'bg-[#1b1f26] border-zinc-700 text-zinc-200 hover:border-amber-500'
                         }`}
                       >
                         <Hammer className="w-3.5 h-3.5" />
-                        <span>Build [B]</span>
+                        <span>{isMobile ? 'Build' : 'Build [B]'}</span>
                       </button>
 
                       <button
                         onClick={() => onOpenModal(activeModal === 'inventory' ? 'none' : 'inventory')}
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#1b1f26] border border-zinc-700 hover:border-amber-500 text-xs font-bold text-zinc-200 cursor-pointer"
+                        className="touch-manipulation flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#1b1f26] border border-zinc-700 hover:border-amber-500 text-xs font-bold text-zinc-200 cursor-pointer shrink-0"
                       >
                         <Backpack className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Bag [I]</span>
+                        <span>{isMobile ? 'Bag' : 'Bag [I]'}</span>
                       </button>
 
                       <button
                         onClick={() => onOpenModal(activeModal === 'map' ? 'none' : 'map')}
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#1b1f26] border border-zinc-700 hover:border-amber-500 text-xs font-bold text-zinc-200 cursor-pointer"
+                        className="touch-manipulation flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#1b1f26] border border-zinc-700 hover:border-amber-500 text-xs font-bold text-zinc-200 cursor-pointer shrink-0"
                       >
                         <MapIcon className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Map [M]</span>
+                        <span>{isMobile ? 'Map' : 'Map [M]'}</span>
                       </button>
 
                       <button
                         onClick={() => onOpenModal(activeModal === 'upgrade' ? 'none' : 'upgrade')}
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#1b1f26] border border-zinc-700 hover:border-cyan-500 text-xs font-bold text-zinc-200 cursor-pointer"
+                        className="touch-manipulation flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#1b1f26] border border-zinc-700 hover:border-cyan-500 text-xs font-bold text-zinc-200 cursor-pointer shrink-0"
                       >
                         {hud.era === 'electric' ? (
                           <Zap className="w-3.5 h-3.5 text-cyan-400" />
@@ -1063,11 +1451,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
                       <button
                         onClick={onToggleCab}
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#1b1f26] border border-amber-500/70 hover:border-amber-400 text-xs font-bold text-amber-300 cursor-pointer"
+                        className="touch-manipulation flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#1b1f26] border border-amber-500/70 hover:border-amber-400 text-xs font-bold text-amber-300 cursor-pointer shrink-0"
                         title="Open Driver Cab Console & Gauges [K]"
                       >
                         <Gauge className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Cab [K]</span>
+                        <span>{isMobile ? 'Cab' : 'Cab [K]'}</span>
                       </button>
 
                       <button

@@ -11,6 +11,7 @@ import {
   ObstacleKind,
   RouteNode,
   SaveState,
+  TracksideEventKind,
   TrainEra,
   WeatherType,
 } from './types';
@@ -43,12 +44,95 @@ export const CAR_TYPE_DEFS: Record<
     cost: { scrap: 24, wood: 14, electronics: 3 },
     accent: '#22c55e',
   },
+  battle_50mm: {
+    name: 'WW1 50mm Battle Car',
+    subtitle: 'Riveted iron casemate with auto-aiming 50mm rapid-fire cannon turret (26m range).',
+    cost: { scrap: 30, wood: 8, ammo: 14 },
+    accent: '#a3a3a3',
+  },
+  battle_75mm: {
+    name: 'WW2 75mm Battle Car',
+    subtitle: 'Heavy sloped steel war-wagon with long 75mm HE turret vs forts & trains (36m range).',
+    cost: { scrap: 42, electronics: 5, ammo: 20 },
+    accent: '#f97316',
+  },
   howitzer: {
     name: '150mm Gun Carriage',
     subtitle: 'Heavy rail artillery to bombard enemy forts & raider trains (Stop or Throttle I to aim).',
     cost: { scrap: 32, wood: 10, electronics: 4 },
     accent: '#ef4444',
   },
+  garage_civilian: {
+    name: 'Civilian Auto Carrier',
+    subtitle: 'Side-ramp flatbed hauling a drivable 4×4 Scout Car or fast Scavenger Bike for off-track looting.',
+    cost: { scrap: 28, wood: 14, electronics: 3 },
+    accent: '#eab308',
+  },
+  garage_military: {
+    name: 'Military Armor Carrier',
+    subtitle: 'Heavy armored flatcar with hydraulic ramp hauling a drivable Light Tank with 75mm cannon.',
+    cost: { scrap: 48, electronics: 6, ammo: 22 },
+    accent: '#84cc16',
+  },
+  railway_crane: {
+    name: 'Railway Crane Car',
+    subtitle: 'Heavy recovery boom & outriggers required to lift derelict railcars & claim defeated raider cars.',
+    cost: { scrap: 38, electronics: 5, wood: 8 },
+    accent: '#f59e0b',
+  },
+};
+
+export const ERA_LOCO_MASS_TONS: Record<TrainEra, number> = {
+  steam: 540, // Big Boy 4-8-8-4 with tender
+  diesel: 210, // Heavy 6-axle hood-unit freight locomotive
+  electric: 680, // Broad-gauge Breitspurbahn armored locomotive
+};
+
+export const CAR_MASS_TONS: Record<CarType, number> = {
+  enclosed: 44,
+  flatcar: 28,
+  tank: 62,
+  greenhouse: 40,
+  battle_50mm: 58,
+  battle_75mm: 74,
+  howitzer: 82,
+  garage_civilian: 46,
+  garage_military: 72,
+  railway_crane: 88,
+};
+
+export const SERVICE_STOP_INFO: Record<
+  'water_tower' | 'fuel_crane' | 'maintenance_pit',
+  { label: string; detail: string; accent: string }
+> = {
+  water_tower: {
+    label: 'Trackside Water Tower',
+    detail: 'Stop & press [E] to pump +45 Boiler Water free',
+    accent: '#38bdf8',
+  },
+  fuel_crane: {
+    label: 'Coaling & Fuel Crane',
+    detail: 'Stop & press [E] to load +28 Locomotive Fuel free',
+    accent: '#f59e0b',
+  },
+  maintenance_pit: {
+    label: 'Inspection & Service Pit',
+    detail: 'Stop & press [E] to grease axles & restore +28% Condition',
+    accent: '#22c55e',
+  },
+};
+
+// Realistic grade profiles (% slope; positive = uphill climb, negative = downhill descent)
+export const NODE_GRADE_PCT: Record<string, number> = {
+  moskow_edge: 0.4,
+  volga_steppe: -1.1,
+  nizhny_ruins: 1.5,
+  ural_yard: 2.8,
+  kazan_fort: -0.6,
+  kiev_plains: -1.8,
+  warsaw_ruins: 1.2,
+  danube_yard: 2.3,
+  prague_fort: -2.2,
 };
 
 export const WEATHER_INFO: Record<
@@ -106,6 +190,32 @@ export const OBSTACLE_INFO: Record<
     heavy: true,
     scrapReward: 14,
     woodReward: 4,
+  },
+};
+
+export const TRACKSIDE_EVENT_INFO: Record<
+  TracksideEventKind,
+  { label: string; color: string; flareColor: number }
+> = {
+  ammo_train: {
+    label: 'Derailed Ammo Train',
+    color: '#f59e0b',
+    flareColor: 0xf59e0b,
+  },
+  medical_convoy: {
+    label: 'Abandoned Medical Convoy',
+    color: '#22c55e',
+    flareColor: 0x22c55e,
+  },
+  fuel_depot: {
+    label: 'Roadside Fuel Depot',
+    color: '#38bdf8',
+    flareColor: 0x38bdf8,
+  },
+  mortar_bunker: {
+    label: 'Raider Mortar Bunker',
+    color: '#ef4444',
+    flareColor: 0xef4444,
   },
 };
 
@@ -280,11 +390,11 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   },
   battery_cell: {
     id: 'battery_cell',
-    name: 'Mag-Rail Energy Cell',
+    name: 'Heavy Power Cell',
     category: 'fuel',
-    description: 'High-capacity power core for the Era III Electric Locomotive.',
+    description: 'High-capacity fuel/power pack for the Era III Breitspurbahn locomotive.',
     stackable: true,
-    color: '#06b6d4',
+    color: '#d97706',
   },
   electronics: {
     id: 'electronics',
@@ -428,19 +538,27 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
     stackable: true,
     color: '#ef4444',
   },
+  flare_shell: {
+    id: 'flare_shell',
+    name: '150mm Flare Shell',
+    category: 'resource',
+    description: 'Parachute helium flare shell that illuminates dark nights & reveals hidden threats.',
+    stackable: true,
+    color: '#fef08a',
+  },
 };
 
 export const ERA_SPECS: Record<TrainEra, EraSpec> = {
   steam: {
     era: 'steam',
-    name: 'Era I: Aurora Steam Engine',
-    subtitle: 'Iron boiler & coal firebox. Noisy, but rugged across the Eurasia rails.',
+    name: 'Era I: Big Boy 4-8-8-4',
+    subtitle: 'Articulated American steam giant. Twin driver sets, deafening blast, relentless haulage.',
     fuelId: 'coal',
     fuelName: 'Coal',
     maxCars: 3,
     maxSpeed: 15,
     fuelBurnPerSec: 0.22,
-    noiseFactor: 1.2,
+    noiseFactor: 1.25,
     powerOutput: 2,
     nextEra: 'diesel',
     upgradeCost: {
@@ -452,8 +570,8 @@ export const ERA_SPECS: Record<TrainEra, EraSpec> = {
   },
   diesel: {
     era: 'diesel',
-    name: 'Era II: Armored Diesel Aurora',
-    subtitle: 'Crimson armored snowplow & turbo-diesel block. Faster, quieter, higher capacity.',
+    name: 'Era II: Hood-Unit Diesel',
+    subtitle: 'Heavy six-axle freight diesel with dual radiator fans, ditch lights & high torque.',
     fuelId: 'diesel_fuel',
     fuelName: 'Diesel',
     maxCars: 5,
@@ -471,16 +589,16 @@ export const ERA_SPECS: Record<TrainEra, EraSpec> = {
   },
   electric: {
     era: 'electric',
-    name: 'Era III: Electric Mag-Rail',
-    subtitle: 'Apex rail engineering. Whisper-quiet, top speed, full combat grid.',
+    name: 'Era III: Breitspurbahn',
+    subtitle: 'Broad-gauge apocalypse super-locomotive. Wide riveted iron fortress built to crush the wastes.',
     fuelId: 'battery_cell',
-    fuelName: 'Energy Cell',
+    fuelName: 'Power Cell',
     maxCars: 6,
-    maxSpeed: 32,
-    fuelBurnPerSec: 0.1,
-    noiseFactor: 0.55,
+    maxSpeed: 31,
+    fuelBurnPerSec: 0.11,
+    noiseFactor: 0.78,
     powerOutput: 12,
-    accentColor: '#06b6d4',
+    accentColor: '#d97706',
   },
 };
 
@@ -679,6 +797,14 @@ export const CRAFT_RECIPES: CraftRecipe[] = [
     category: 'weapon',
   },
   {
+    id: 'craft_flare_shell',
+    outputId: 'flare_shell',
+    outputQty: 2,
+    ingredients: { scrap: 3, coal: 2 },
+    requiresWorkbench: true,
+    category: 'weapon',
+  },
+  {
     id: 'craft_coal_char',
     outputId: 'coal',
     outputQty: 4,
@@ -747,6 +873,19 @@ export const CREW_BARKS = {
     'WATCH OUT! Raider train matching our speed!',
     'Armed boarders on the next track! Weapons ready!',
   ],
+  dreadnought: [
+    'ARMORED DREADNOUGHT! Man the 150mm Howitzer!',
+    'Massive raider gun-train closing on our flank!',
+  ],
+  gunner: [
+    '150mm breech loaded—target locked!',
+    'Firing for effect!',
+    'Hold her steady, Captain!',
+  ],
+  shelter: [
+    'Too cold on deck—getting inside!',
+    'Stove warmth feels good in this storm.',
+  ],
 };
 
 export function createMarketOffers(era: TrainEra): MarketOffer[] {
@@ -760,6 +899,7 @@ export function createMarketOffers(era: TrainEra): MarketOffer[] {
     { id: 'm6', giveId: 'electronics', giveQty: 3, costId: 'scrap', costQty: 10, stock: 2 },
     { id: 'm7', giveId: 'diesel_fuel', giveQty: 6, costId: 'scrap', costQty: 9, stock: 2 },
     { id: 'm7b', giveId: 'artillery_shell', giveQty: 3, costId: 'scrap', costQty: 7, stock: 3 },
+    { id: 'm7c', giveId: 'flare_shell', giveQty: 3, costId: 'scrap', costQty: 5, stock: 3 },
   ];
   if (era === 'diesel' || era === 'electric') {
     base.push({
@@ -787,6 +927,7 @@ export function createInitialSaveState(): SaveState {
     era: 'steam',
     carCount: 2,
     carTypes: ['enclosed', 'flatcar'],
+    carIntegrity: [100, 100],
     hasCowcatcher: false,
     throttle: 1,
     fuel: 42,
@@ -815,6 +956,7 @@ export function createInitialSaveState(): SaveState {
       electronics: 2,
       ammo: 28,
       artillery_shell: 3,
+      flare_shell: 2,
       seed_potato: 4,
       ration: 4,
       bandage: 2,

@@ -1,9 +1,12 @@
-import { TrainEra } from './types';
+import { TrainEra, WeatherType } from './types';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
   private chugAccum = 0;
+  private weatherGain: GainNode | null = null;
+  private weatherFilter: BiquadFilterNode | null = null;
+  private weatherStarted = false;
 
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
@@ -20,6 +23,9 @@ class SoundEngine {
 
   public setMuted(muted: boolean) {
     this.muted = muted;
+    if (muted && this.weatherGain && this.ctx) {
+      this.weatherGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+    }
   }
 
   public isMuted(): boolean {
@@ -28,6 +34,50 @@ class SoundEngine {
 
   public unlock() {
     this.ensureContext();
+  }
+
+  public updateWeatherAmbient(dt: number, weather: WeatherType, active: boolean) {
+    if (this.muted || !active || (weather !== 'rain' && weather !== 'blizzard')) {
+      if (this.weatherGain && this.ctx) {
+        this.weatherGain.gain.setTargetAtTime(0, this.ctx.currentTime, Math.max(0.15, dt * 4));
+      }
+      return;
+    }
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    if (!this.weatherStarted) {
+      this.weatherStarted = true;
+      const len = ctx.sampleRate * 2;
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        last = (last + 0.04 * white) / 1.04;
+        data[i] = last * 2.2;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = weather === 'blizzard' ? 420 : 1050;
+      filter.Q.value = weather === 'blizzard' ? 1.4 : 0.7;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start();
+      this.weatherFilter = filter;
+      this.weatherGain = gain;
+    }
+    if (this.weatherFilter && this.weatherGain) {
+      const targetFreq = weather === 'blizzard' ? 380 + Math.sin(ctx.currentTime * 0.7) * 140 : 1150;
+      this.weatherFilter.frequency.setTargetAtTime(targetFreq, ctx.currentTime, 0.25);
+      const targetGain = weather === 'blizzard' ? 0.045 : 0.028;
+      this.weatherGain.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.35);
+    }
   }
 
   public updateTrainRhythm(dt: number, speed: number, era: TrainEra) {
@@ -175,6 +225,102 @@ class SoundEngine {
     filter.connect(nGain);
     nGain.connect(ctx.destination);
     src.start(now);
+  }
+
+  public playCannon50mm() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Punchy WW1 high-velocity metallic crack
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.16);
+    oscGain.gain.setValueAtTime(0.24, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(oscGain);
+    oscGain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.19);
+
+    const dur = 0.22;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 1.9);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1250, now);
+    filter.Q.value = 0.9;
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.26, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(ctx.destination);
+    src.start(now);
+  }
+
+  public playCannon75mm() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Heavy WW2 75mm cannon thump + low rumble
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.36);
+    oscGain.gain.setValueAtTime(0.28, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    osc.connect(oscGain);
+    oscGain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.4);
+
+    const dur = 0.38;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 1.65);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(920, now);
+    filter.frequency.exponentialRampToValueAtTime(180, now + dur);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.3, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(ctx.destination);
+    src.start(now);
+  }
+
+  public playArmorRicochet() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    const startF = 1600 + Math.random() * 700;
+    osc.frequency.setValueAtTime(startF, now);
+    osc.frequency.exponentialRampToValueAtTime(startF * 0.45, now + 0.14);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.16);
   }
 
   public playExplosion() {

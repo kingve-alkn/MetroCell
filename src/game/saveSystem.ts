@@ -1,11 +1,18 @@
 import { SaveSlotSummary, SaveState } from './types';
 
 const SLOT_KEYS = {
+  auto: 'metrocell_save_auto',
+  slot1: 'metrocell_save_slot_1',
+  slot2: 'metrocell_save_slot_2',
+  slot3: 'metrocell_save_slot_3',
+} as const;
+
+const LEGACY_SLOT_KEYS: Record<keyof typeof SLOT_KEYS, string> = {
   auto: 'besirail_save_auto',
   slot1: 'besirail_save_slot_1',
   slot2: 'besirail_save_slot_2',
   slot3: 'besirail_save_slot_3',
-} as const;
+};
 
 export type SaveSlotId = keyof typeof SLOT_KEYS;
 
@@ -31,7 +38,8 @@ export function saveGameToSlot(slotId: SaveSlotId, state: SaveState): boolean {
 
 export function loadGameFromSlot(slotId: SaveSlotId): SaveState | null {
   try {
-    const raw = localStorage.getItem(SLOT_KEYS[slotId]);
+    const raw =
+      localStorage.getItem(SLOT_KEYS[slotId]) ?? localStorage.getItem(LEGACY_SLOT_KEYS[slotId]);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SaveState;
     if (!parsed || typeof parsed !== 'object' || !parsed.player || !parsed.era) {
@@ -83,6 +91,7 @@ export function listSaveSlotSummaries(): SaveSlotSummary[] {
       day: data.day,
       distanceKm: data.distanceKm,
       crewCount: data.crew.length,
+      sandboxMode: Boolean(data.sandboxMode),
     };
   });
 }

@@ -1,6 +1,20 @@
 export type TrainEra = 'steam' | 'diesel' | 'electric';
 
-export type CarType = 'enclosed' | 'flatcar' | 'tank' | 'greenhouse' | 'howitzer';
+export type CarType =
+  | 'enclosed'
+  | 'flatcar'
+  | 'tank'
+  | 'greenhouse'
+  | 'battle_50mm'
+  | 'battle_75mm'
+  | 'howitzer'
+  | 'garage_civilian'
+  | 'garage_military'
+  | 'railway_crane';
+
+export type VehicleKind = 'civ_bike' | 'civ_car' | 'mil_tank';
+
+export type TurretMode = 'auto' | 'heavy' | 'hold';
 
 export type WeatherType = 'clear' | 'rain' | 'fog' | 'blizzard';
 
@@ -11,6 +25,26 @@ export type EnemyVariant = 'walker' | 'sprinter' | 'brute' | 'bandit' | 'sniper'
 export type ThrottleLevel = 0 | 1 | 2 | 3; // 0: Stop, 1: Slow, 2: Cruise, 3: Full
 
 export type BiomeType = 'plains' | 'city' | 'yard' | 'station_fort';
+
+export type ControlMode = 'pc' | 'mobile';
+
+export type EngineBreakdownKind =
+  | 'boiler_leak'
+  | 'fuel_injector'
+  | 'axle_seize'
+  | 'cooling_failure';
+
+export interface EngineBreakdownState {
+  kind: EngineBreakdownKind;
+  repairProgress: number; // 0..requiredSec
+  requiredSec: number;
+}
+
+export interface UpgradeProgressState {
+  targetEra: TrainEra;
+  elapsedSec: number;
+  totalSec: number;
+}
 
 export interface RouteNode {
   id: string;
@@ -42,7 +76,8 @@ export type ItemId =
   | 'pistol'
   | 'shotgun'
   | 'rifle'
-  | 'artillery_shell';
+  | 'artillery_shell'
+  | 'flare_shell';
 
 export type ItemCategory = 'resource' | 'fuel' | 'consumable' | 'weapon';
 
@@ -121,7 +156,13 @@ export interface CraftRecipe {
   category: 'survival' | 'weapon' | 'fuel' | 'component';
 }
 
-export type NpcRole = 'guard' | 'mechanic' | 'stoker';
+export type NpcRole = 'guard' | 'mechanic' | 'stoker' | 'gunner';
+
+export type TracksideEventKind =
+  | 'ammo_train'
+  | 'medical_convoy'
+  | 'fuel_depot'
+  | 'mortar_bunker';
 
 export interface CrewMemberData {
   id: string;
@@ -179,7 +220,27 @@ export interface SaveState {
   era: TrainEra;
   carCount: number;
   carTypes: CarType[];
+  carIntegrity?: number[];
+  battleCarModes?: Record<number, TurretMode>;
   hasCowcatcher: boolean;
+  sandboxMode?: boolean;
+  expeditionLoops?: number;
+  engineCondition?: number; // 0..100
+  engineAgeKm?: number;
+  vehicles?: Array<{
+    kind: VehicleKind;
+    carrierCarIndex: number;
+    mode: 'stowed' | 'parked';
+    x: number;
+    z: number;
+    yaw: number;
+    hp: number;
+    fuel?: number;
+    maxFuel?: number;
+    ammo?: number;
+    maxAmmo?: number;
+  }>;
+  deployedRampIndices?: number[];
   throttle: ThrottleLevel;
   fuel: number;
   maxFuel: number;
@@ -224,6 +285,22 @@ export interface SaveSlotSummary {
   day?: number;
   distanceKm?: number;
   crewCount?: number;
+  sandboxMode?: boolean;
+}
+
+export type ServiceStopKind = 'water_tower' | 'fuel_crane' | 'maintenance_pit';
+
+export interface RadarBlip {
+  zOffset: number; // relative to locomotive nose (positive ahead, negative behind)
+  kind:
+    | 'enemy'
+    | 'fort'
+    | 'bandit_train'
+    | 'dreadnought'
+    | 'market_train'
+    | 'event'
+    | 'station'
+    | 'service_stop';
 }
 
 export type ActiveModal =
@@ -235,6 +312,7 @@ export type ActiveModal =
   | 'map'
   | 'station'
   | 'bandit_victory'
+  | 'victory'
   | 'pause'
   | 'gameover';
 
@@ -248,6 +326,11 @@ export interface CabTelemetry {
   voltageV: number; // 24V / 110V / 750V nominal
   brakePipeBar: number; // 0..5.5 bar
   electricalLoadPct: number; // 0..150%
+  trainMassTons: number;
+  gradePct: number; // negative downhill, positive uphill
+  wheelSlip: boolean;
+  brakingDistM: number;
+  slackJolt: number; // 0..1 coupler tug intensity
 }
 
 export interface GameHudSnapshot {
@@ -262,11 +345,75 @@ export interface GameHudSnapshot {
   atStationFort: boolean;
   stationApproachMeters: number | null;
   obstacleAlert: { kind: ObstacleKind; distanceM: number } | null;
+  tracksideEventAlert: { kind: TracksideEventKind; label: string; distanceM: number } | null;
   radioFeed: string;
   carCount: number;
   carTypes: CarType[];
+  carIntegrity: number[];
+  battleCarModes: TurretMode[];
   maxCars: number;
   hasCowcatcher: boolean;
+  inTunnel: boolean;
+  onBridge: boolean;
+  birdsEyeView: boolean;
+  expeditionLoops: number;
+  radarBlips: RadarBlip[];
+  engineCondition: number; // 0..100
+  engineAgeKm: number;
+  upgradeProgress: UpgradeProgressState | null;
+  breakdown: EngineBreakdownState | null;
+  hasRailwayCrane: boolean;
+  craneRecovery: {
+    active: boolean;
+    label: string;
+    progressPct: number;
+  } | null;
+  activeVehicle: {
+    kind: VehicleKind;
+    label: string;
+    hp: number;
+    maxHp: number;
+    fuel: number;
+    maxFuel: number;
+    ammo: number;
+    maxAmmo: number;
+    speedKmh: number;
+    canFire: boolean;
+    fireReady: boolean;
+    reloadPct: number; // 0..100 while reloading
+    damagedMobility: boolean;
+    terrainDrag: 'CLEAR' | 'MUD' | 'SNOW' | 'DECK';
+    onRamp: boolean;
+    rampOpen: boolean;
+  } | null;
+  serviceStopNearby: {
+    kind: ServiceStopKind;
+    label: string;
+    detail: string;
+    used: boolean;
+  } | null;
+  crewStaffing: {
+    mechanics: number;
+    stokers: number;
+    gunners: number;
+    reloadSpeedMult: number;
+    craneSpeedMult: number;
+  };
+  trainCompass: {
+    visible: boolean;
+    distanceM: number;
+    angleDeg: number; // CSS rotate deg pointing toward train from screen center
+  } | null;
+  rampCarNearby: {
+    carIndex: number;
+    carType: 'garage_civilian' | 'garage_military';
+    deployed: boolean;
+    civKind?: 'civ_bike' | 'civ_car';
+  } | null;
+  derelictCarNearby: {
+    label: string;
+    hasCrane: boolean;
+  } | null;
   throttle: ThrottleLevel;
   speedKmh: number;
   fuel: number;
@@ -310,6 +457,7 @@ export interface GameHudSnapshot {
     banditTrainHp?: number;
     banditTrainMaxHp?: number;
     banditCrashing?: boolean;
+    isDreadnought?: boolean;
     offers: MarketOffer[];
     recruitAvailable: boolean;
   };
@@ -319,6 +467,8 @@ export interface GameHudSnapshot {
     ready: boolean;
     cooldown: number;
     shells: number;
+    flareShells: number;
+    shellMode: 'he' | 'flare';
     targetDistM: number;
     elevationDeg: number;
     enemyFortsNearby: number;
@@ -357,8 +507,29 @@ export interface GameHudSnapshot {
   tutorialDismissed: boolean;
   notifications: Array<{ id: number; text: string; tone: 'info' | 'warn' | 'danger' | 'good' }>;
   muted: boolean;
+  sandboxUnlocked: boolean;
+  sandboxMode: boolean;
+  sandboxGodMode: boolean;
+  sandboxInfiniteResources: boolean;
+  sandboxTimeFrozen: boolean;
+  victoryPending: boolean;
   gameOverReason?: string;
 }
+
+export type SandboxSpawnKind =
+  | 'zombie_wave'
+  | 'brute'
+  | 'sprinter'
+  | 'bandit_train'
+  | 'dreadnought'
+  | 'market_train'
+  | 'enemy_fort'
+  | 'military_base'
+  | 'derelict_car'
+  | 'trackside_event'
+  | 'clear_enemies'
+  | 'give_all_items'
+  | 'heal_refill';
 
 export interface MissionGoal {
   id: string;

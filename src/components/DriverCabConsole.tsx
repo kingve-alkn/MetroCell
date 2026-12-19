@@ -52,11 +52,11 @@ const AnalogDial: React.FC<AnalogDialProps> = ({
   const needleColor = isDanger ? '#ef4444' : accentColor;
 
   return (
-    <div className="bg-[#0b0e12] border border-zinc-700/90 rounded p-2 flex flex-col items-center min-w-[104px] shadow-inner">
-      <div className="text-[10px] uppercase tracking-wider text-zinc-400 font-bold mb-0.5 text-center">
+    <div className="bg-[#0b0e12] border border-zinc-700/90 rounded p-1.5 sm:p-2 flex flex-col items-center min-w-[78px] sm:min-w-[104px] shadow-inner">
+      <div className="text-[9px] sm:text-[10px] uppercase tracking-wider text-zinc-400 font-bold mb-0.5 text-center">
         {label}
       </div>
-      <div className="relative w-[84px] h-[68px]">
+      <div className="relative w-[68px] h-[54px] sm:w-[84px] sm:h-[68px]">
         <svg viewBox="0 0 100 84" className="w-full h-full overflow-visible">
           <path
             d="M 16 68 A 40 40 0 1 1 84 68"
@@ -136,7 +136,7 @@ export const DriverCabConsole: React.FC<DriverCabConsoleProps> = ({
   const waterPct = Math.min(100, Math.round((hud.water / Math.max(1, hud.maxWater)) * 100));
 
   return (
-    <div className="pointer-events-auto w-full max-w-[960px] bg-[#13171d] border-2 border-zinc-600 rounded shadow-2xl p-3 text-zinc-100">
+    <div className="pointer-events-auto w-full max-w-[960px] max-h-[54vh] overflow-y-auto bg-[#13171d] border-2 border-zinc-600 rounded shadow-2xl p-2 sm:p-3 text-zinc-100">
       {/* Header Bar */}
       <div className="flex items-center justify-between border-b border-zinc-700 pb-2 mb-2">
         <div className="flex items-center gap-2">
@@ -159,7 +159,7 @@ export const DriverCabConsole: React.FC<DriverCabConsoleProps> = ({
       </div>
 
       {/* Live Radio Feed Bar */}
-      <div className="flex items-center justify-between gap-2 bg-[#0b0e12] border border-zinc-700/80 rounded px-2.5 py-1.5 mb-2.5 text-[11px]">
+      <div className="flex items-center justify-between gap-2 bg-[#0b0e12] border border-zinc-700/80 rounded px-2.5 py-1.5 mb-2 text-[11px]">
         <div className="flex items-center gap-2 text-sky-300 truncate">
           <Radio className="w-3.5 h-3.5 text-sky-400 shrink-0" />
           <span className="font-semibold text-zinc-400 shrink-0">RAIL RADIO:</span>
@@ -170,6 +170,42 @@ export const DriverCabConsole: React.FC<DriverCabConsoleProps> = ({
             {OBSTACLE_INFO[hud.obstacleAlert.kind].name} · {hud.obstacleAlert.distanceM}m
           </span>
         )}
+      </div>
+
+      {/* Physical Consist Telemetry Strip */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-[#0d1117] border border-zinc-800 rounded px-2.5 py-1.5 mb-2.5 text-[11px] font-mono-num">
+        <span className="text-zinc-300">
+          <span className="text-zinc-500">CONSIST:</span>{' '}
+          <strong className="text-amber-300">{cab.trainMassTons}t</strong>
+        </span>
+        <span className="text-zinc-300">
+          <span className="text-zinc-500">GRADE:</span>{' '}
+          <strong
+            className={
+              cab.gradePct > 0.8
+                ? 'text-orange-400'
+                : cab.gradePct < -0.8
+                  ? 'text-sky-400'
+                  : 'text-emerald-400'
+            }
+          >
+            {cab.gradePct > 0 ? `+${cab.gradePct.toFixed(1)}% ↑` : cab.gradePct < 0 ? `${cab.gradePct.toFixed(1)}% ↓` : '0.0% —'}
+          </strong>
+        </span>
+        <span className="text-zinc-300">
+          <span className="text-zinc-500">STOP DIST:</span>{' '}
+          <strong className={cab.brakingDistM > 55 ? 'text-red-400' : 'text-zinc-100'}>
+            {cab.brakingDistM}m
+          </strong>
+        </span>
+        {cab.wheelSlip && (
+          <span className="px-1.5 py-0.5 rounded bg-red-600/90 text-white font-bold text-[10px] tracking-wide">
+            WHEEL SLIP
+          </span>
+        )}
+        <span className="ml-auto text-zinc-400 text-[10px]">
+          CREW: {hud.crewStaffing.mechanics}M · {hud.crewStaffing.stokers}S · {hud.crewStaffing.gunners}G
+        </span>
       </div>
 
       {/* Main Console Grid */}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { GameHUD } from './components/GameHUD';
 import { GameModals } from './components/Modals';
+import { SandboxPanel } from './components/SandboxPanel';
 import { TitleScreen } from './components/TitleScreen';
 import { TouchControls } from './components/TouchControls';
 import { TrainEngine } from './game/TrainEngine';
@@ -11,7 +12,21 @@ import {
   loadGameFromSlot,
   saveGameToSlot,
 } from './game/saveSystem';
-import { ActiveModal, GameHudSnapshot, SaveSlotSummary } from './game/types';
+import { ActiveModal, ControlMode, GameHudSnapshot, SaveSlotSummary } from './game/types';
+
+const CONTROL_MODE_STORAGE_KEY = 'metrocell_control_mode';
+
+function detectInitialControlMode(): ControlMode {
+  if (typeof window === 'undefined') return 'pc';
+  try {
+    const saved = window.localStorage.getItem(CONTROL_MODE_STORAGE_KEY);
+    if (saved === 'pc' || saved === 'mobile') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  return coarse || navigator.maxTouchPoints > 0 ? 'mobile' : 'pc';
+}
 
 export default function App() {
   const mountRef = React.useRef<HTMLDivElement | null>(null);
@@ -20,10 +35,38 @@ export default function App() {
   const [hud, setHud] = React.useState<GameHudSnapshot | null>(null);
   const [activeModal, setActiveModal] = React.useState<ActiveModal>('none');
   const [cabOpen, setCabOpen] = React.useState(false);
+  const [sandboxOpen, setSandboxOpen] = React.useState(false);
+  const [controlMode, setControlMode] = React.useState<ControlMode>(detectInitialControlMode);
   const [saveSlots, setSaveSlots] = React.useState<SaveSlotSummary[]>(() =>
     listSaveSlotSummaries(),
   );
   const prevBanditVictoryReadyRef = React.useRef<boolean>(false);
+  const prevSandboxUnlockedRef = React.useRef<boolean>(false);
+  const prevVictoryPendingRef = React.useRef<boolean>(false);
+
+  const handleChangeControlMode = React.useCallback((mode: ControlMode) => {
+    setControlMode(mode);
+    try {
+      window.localStorage.setItem(CONTROL_MODE_STORAGE_KEY, mode);
+    } catch {
+      // ignore storage errors
+    }
+    if (mode === 'pc') {
+      engineRef.current?.clearVirtualInputs();
+    }
+  }, []);
+
+  const handleVirtualMove = React.useCallback((right: number, forward: number) => {
+    engineRef.current?.setVirtualMove(right, forward);
+  }, []);
+
+  const handleVirtualAim = React.useCallback((sx: number, sy: number, active: boolean) => {
+    engineRef.current?.setVirtualAimVec(sx, sy, active);
+  }, []);
+
+  const handleVirtualFire = React.useCallback((firing: boolean) => {
+    engineRef.current?.setVirtualFire(firing);
+  }, []);
 
   const refreshSlots = React.useCallback(() => {
     setSaveSlots(listSaveSlotSummaries());
@@ -40,6 +83,14 @@ export default function App() {
       } else if (banditVictoryReady && !prevBanditVictoryReadyRef.current) {
         setActiveModal('bandit_victory');
       }
+      if (snapshot.victoryPending && !prevVictoryPendingRef.current) {
+        setActiveModal('victory');
+      }
+      if (snapshot.sandboxUnlocked && !prevSandboxUnlockedRef.current) {
+        setSandboxOpen(true);
+      }
+      prevVictoryPendingRef.current = snapshot.victoryPending;
+      prevSandboxUnlockedRef.current = snapshot.sandboxUnlocked;
       prevBanditVictoryReadyRef.current = banditVictoryReady;
     });
     engineRef.current = engine;
@@ -104,6 +155,9 @@ export default function App() {
 
   const handleOpenModal = React.useCallback(
     (modal: ActiveModal) => {
+      if (modal !== 'none') {
+        engineRef.current?.clearVirtualInputs();
+      }
       if (modal === 'pause') {
         refreshSlots();
         engineRef.current?.setPhase('paused');
@@ -160,7 +214,10 @@ export default function App() {
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0d0f11]">
       {/* Isolated WebGL Canvas Container */}
-      <div ref={mountRef} className="fixed inset-0 z-0" />
+      <div
+        ref={mountRef}
+        className={`fixed inset-0 z-0 ${controlMode === 'mobile' ? 'touch-none' : ''}`}
+      />
 
       {/* Title Screen */}
       {hud && hud.phase === 'title' && (
@@ -169,10 +226,16 @@ export default function App() {
           latestSummary={latestSlot}
           slots={saveSlots}
           muted={hud.muted}
+          controlMode={controlMode}
+          onChangeControlMode={handleChangeControlMode}
           onStartNew={handleStartNew}
           onContinueLatest={handleContinueLatest}
           onLoadSlot={handleLoadSlot}
           onToggleMute={() => engineRef.current?.toggleMute()}
+          onUnlockSandbox={() => {
+            engineRef.current?.unlockSandboxFromTitle();
+            setSandboxOpen(true);
+          }}
         />
       )}
 
@@ -183,7 +246,11 @@ export default function App() {
             hud={hud}
             activeModal={activeModal}
             cabOpen={cabOpen}
-            onToggleCab={() => setCabOpen((prev) => !prev)}
+            controlMode={controlMode}
+            onToggleCab={() => {
+              engineRef.current?.clearVirtualInputs();
+              setCabOpen((prev) => !prev);
+            }}
             onOpenModal={handleOpenModal}
             onSetThrottle={(lvl) => engineRef.current?.setThrottle(lvl)}
             onSetThrottlePct={(pct) => engineRef.current?.setManualThrottlePct(pct)}
@@ -199,23 +266,61 @@ export default function App() {
             onToggleBuildMode={(active, type, tool) => engineRef.current?.setBuildMode(active, type, tool)}
             onSetBuildTool={(tool) => engineRef.current?.setBuildTool(tool)}
             onToggleHowitzer={() => engineRef.current?.toggleHowitzerAiming()}
+            onToggleHowitzerShellMode={() => engineRef.current?.toggleHowitzerShellMode()}
             onToggleMute={() => engineRef.current?.toggleMute()}
             onToggleTutorial={(dismissed) => engineRef.current?.setTutorialDismissed(dismissed)}
+            onToggleBirdsEye={() => engineRef.current?.toggleBirdsEyeView()}
+            onRepairBreakdown={() => engineRef.current?.repairBreakdownAction()}
+            onToggleRamp={() => engineRef.current?.toggleRamp()}
+            onSwapCivVehicle={(carIdx) => engineRef.current?.swapCivilianVehicle(carIdx)}
+            onExitVehicle={() => engineRef.current?.exitOrStowActiveVehicle()}
+            onRepairVehicle={() => engineRef.current?.repairActiveVehicle()}
+            onSalvageDerelict={() => engineRef.current?.attemptCraneSalvageDerelict()}
+            sandboxOpen={sandboxOpen}
+            onToggleSandboxPanel={() => setSandboxOpen((prev) => !prev)}
           />
-          {hud.phase === 'playing' && activeModal === 'none' && !cabOpen && (
-            <TouchControls
-              flashlightOn={hud.player.flashlightOn}
-              nearPrompt={hud.player.nearPrompt}
-              buildActive={hud.buildMode.active}
-              onMove={(right, forward) => engineRef.current?.setVirtualMove(right, forward)}
-              onAim={(sx, sy, active, firing) =>
-                engineRef.current?.setVirtualAimVec(sx, sy, active, firing)
-              }
-              onToggleFlashlight={() => engineRef.current?.toggleFlashlight()}
-              onInteract={() => engineRef.current?.triggerInteract()}
-              onRotateCamera={() => engineRef.current?.rotateCamera()}
-            />
-          )}
+          {hud.sandboxUnlocked &&
+            sandboxOpen &&
+            hud.phase === 'playing' &&
+            activeModal === 'none' && (
+              <SandboxPanel
+                hud={hud}
+                onClose={() => setSandboxOpen(false)}
+                onToggleSandboxMode={() => engineRef.current?.unlockAndToggleSandbox()}
+                onSetGodMode={(enabled) => engineRef.current?.setSandboxGodMode(enabled)}
+                onSetInfiniteResources={(enabled) =>
+                  engineRef.current?.setSandboxInfiniteResources(enabled)
+                }
+                onToggleTimeFreeze={() => engineRef.current?.toggleSandboxTimeFreeze()}
+                onSetTimePreset={(t) => engineRef.current?.setSandboxTimePreset(t)}
+                onSetWeather={(w) => engineRef.current?.setSandboxWeather(w)}
+                onSetEra={(era) => engineRef.current?.setSandboxEra(era)}
+                onSetBiome={(biome) => engineRef.current?.setSandboxBiome(biome)}
+                onAttachCar={(carType) => engineRef.current?.attachNewCar(carType)}
+                onSpawn={(kind) => engineRef.current?.sandboxSpawn(kind)}
+              />
+            )}
+          {controlMode === 'mobile' &&
+            hud.phase === 'playing' &&
+            activeModal === 'none' &&
+            !cabOpen && (
+              <TouchControls
+                flashlightOn={hud.player.flashlightOn}
+                nearPrompt={hud.player.nearPrompt}
+                buildActive={hud.buildMode.active}
+                hasHowitzer={hud.howitzer.hasCar}
+                howitzerAiming={hud.howitzer.aiming}
+                vehicleActive={Boolean(hud.activeVehicle)}
+                vehicleCanFire={Boolean(hud.activeVehicle?.canFire)}
+                onMove={handleVirtualMove}
+                onAim={handleVirtualAim}
+                onFireChange={handleVirtualFire}
+                onToggleFlashlight={() => engineRef.current?.toggleFlashlight()}
+                onToggleHowitzer={() => engineRef.current?.toggleHowitzerAiming()}
+                onInteract={() => engineRef.current?.triggerInteract()}
+                onRotateCamera={() => engineRef.current?.rotateCamera()}
+              />
+            )}
         </>
       )}
 
@@ -225,13 +330,21 @@ export default function App() {
           activeModal={activeModal}
           hud={hud}
           saveSlots={saveSlots}
+          controlMode={controlMode}
+          onChangeControlMode={handleChangeControlMode}
           onClose={() => handleOpenModal('none')}
           onEquipWeapon={(id) => engineRef.current?.equipWeapon(id)}
           onUseConsumable={(id) => engineRef.current?.useConsumable(id)}
           onCraft={(recId) => engineRef.current?.craftRecipe(recId)}
           onUpgradeEra={() => engineRef.current?.upgradeEra()}
           onAttachCar={(carType) => engineRef.current?.attachNewCar(carType)}
+          onReorderCar={(index, delta) => engineRef.current?.reorderCar(index, delta)}
+          onDetachCar={(index) => engineRef.current?.detachCar(index)}
+          onCycleTurretMode={(index) => engineRef.current?.cycleBattleCarMode(index)}
+          onRepairCarHull={(index) => engineRef.current?.repairCarHull(index)}
           onInstallCowcatcher={() => engineRef.current?.installCowcatcher()}
+          onOverhaulEngine={() => engineRef.current?.overhaulEngine()}
+          onRepairBreakdown={() => engineRef.current?.repairBreakdownAction()}
           onRefuel={() => engineRef.current?.refuelTrain(10)}
           onAssignRole={(crewId, role) => engineRef.current?.assignCrewRole(crewId, role)}
           onMarketTrade={(offerId) => engineRef.current?.executeMarketTrade(offerId)}
@@ -244,6 +357,14 @@ export default function App() {
           onRecruitStation={() => engineRef.current?.recruitFromStation()}
           onResolveBanditWreck={(choice) => {
             engineRef.current?.resolveBanditWreck(choice);
+            setActiveModal('none');
+          }}
+          onContinueEndless={() => {
+            engineRef.current?.continueEndlessLoop();
+            setActiveModal('none');
+          }}
+          onDismissVictory={() => {
+            engineRef.current?.dismissVictoryDebrief();
             setActiveModal('none');
           }}
           onSaveSlot={handleSaveSlot}
